@@ -8,8 +8,8 @@ import { NAV, can, ROLE_LABEL, type Role } from "@/lib/roles";
 import { signOut } from "@/app/actions/auth";
 
 export function AppShell({
-  employee, shopName, children,
-}: { employee: { name: string; role: Role }; shopName: string; children: React.ReactNode }) {
+  employee, shopName, branchName, children,
+}: { employee: { name: string; role: Role }; shopName: string; branchName?: string | null; children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const items = NAV.filter((n) => can(employee.role, n.perm));
@@ -61,7 +61,7 @@ export function AppShell({
             <Icon name="menu" />
           </button>
           <div className="truncate text-sm font-semibold">{shopName}</div>
-          <div className="ml-auto truncate text-xs text-stone-500">{employee.name}</div>
+          <div className="ml-auto truncate text-xs text-stone-500">{employee.name}{branchName ? ` · ${branchName}` : ""}</div>
         </header>
         <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
       </div>
@@ -72,7 +72,7 @@ export function AppShell({
           <aside className="glass absolute inset-y-0 left-0 flex w-28 flex-col bg-white/95">
             <div className="grid h-14 place-items-center text-2xl">🍵</div>
             <div className="scroll-y flex-1">{nav}</div>
-            <div className="px-2 pb-1 text-center text-[11px] text-stone-500">{employee.name}<br />{ROLE_LABEL[employee.role]}</div>
+            <div className="px-2 pb-1 text-center text-[11px] text-stone-500">{employee.name}<br />{ROLE_LABEL[employee.role]}{branchName && <><br />{branchName}</>}</div>
             {account}
           </aside>
         </div>

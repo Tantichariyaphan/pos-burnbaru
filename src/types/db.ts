@@ -3,8 +3,9 @@ import type { PaymentStatus, PrepStatus } from "@/lib/order-status";
 import type { DiscountKind } from "@/lib/money";
 import type { OrderQueueInfo } from "@/lib/queries";
 
-export interface Employee { id: string; name: string; email: string | null; role: Role; active: boolean; created_at: string }
-export interface Register { id: string; name: string; active: boolean }
+export interface Branch { id: string; code: string; name: string; active: boolean }
+export interface Employee { id: string; name: string; email: string | null; role: Role; active: boolean; created_at: string; branch_id: string | null }
+export interface Register { id: string; name: string; active: boolean; branch_id?: string }
 export interface Category { id: string; name: string; emoji: string | null; sort_order: number; active: boolean }
 export interface Product {
   id: string; category_id: string; name: string; emoji: string | null; price_satang: number | null;
@@ -12,10 +13,11 @@ export interface Product {
 }
 export interface Addon { id: string; name: string; price_satang: number; sort_order: number; active: boolean }
 export interface ProductAddon { product_id: string; addon_id: string }
-export interface Discount { id: string; name: string; kind: DiscountKind; value: number; active: boolean }
+export interface Discount { id: string; name: string; kind: DiscountKind; value: number; active: boolean; requires_approval?: boolean }
 export interface Customer { id: string; name: string; phone: string | null; note: string | null; active: boolean }
 export interface Settings {
   shop_name: string; receipt_footer: string; sales_enabled: boolean; inventory_enabled: boolean; customers_enabled: boolean;
+  variance_tolerance_satang?: number; manager_refund_limit_satang?: number | null;
 }
 export interface Shift {
   id: string; register_id: string; opened_by: string; opened_at: string; opening_cash_satang: number;
@@ -40,7 +42,7 @@ export interface CashMovement {
   id: string; shift_id: string | null; direction: "in" | "out"; channel: "cash" | "transfer"; amount_satang: number;
   category: string; note: string | null; employee_id: string; reverses_id: string | null; created_at: string;
 }
-export interface InventoryItem { id: string; name: string; unit: string; qty_on_hand: number; low_stock_level: number; active: boolean }
+export interface InventoryItem { id: string; name: string; unit: string; qty_on_hand: number; low_stock_level: number; active: boolean; branch_id?: string }
 export interface StockMovement { id: string; inventory_item_id: string; kind: string; qty_delta: number; note: string | null; created_at: string }
 
 // ---- สมาชิก (migration 0005) ----

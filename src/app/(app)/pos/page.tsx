@@ -20,7 +20,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
     supabase.from("products").select("id,category_id,name,emoji,price_satang,is_active,is_available,sort_order").eq("is_active", true).order("sort_order").order("name"),
     supabase.from("addons").select("id,name,price_satang,sort_order,active").eq("active", true).order("sort_order").order("name"),
     supabase.from("product_addons").select("product_id,addon_id"),
-    supabase.from("discounts").select("id,name,kind,value,active").eq("active", true).order("name"),
+    supabase.from("discounts").select("id,name,kind,value,active,requires_approval").eq("active", true).order("name"),
     supabase.from("settings").select("shop_name,receipt_footer,sales_enabled,inventory_enabled,customers_enabled").maybeSingle(),
     supabase.from("orders").select(ORDER_SELECT).eq("business_date", bangkokToday()).order("created_at", { ascending: false }).limit(100),
   ]);

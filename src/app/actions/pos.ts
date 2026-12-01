@@ -56,6 +56,9 @@ const checkoutSchema = z.object({
   reference: z.string().trim().max(100).nullable().optional(),
   customerId: uuid.nullable().optional(),
   memberCouponId: uuid.nullable().optional(),
+  /** ส่วนลดที่ต้องอนุมัติ: แคชเชียร์ใส่รหัส 6 หลักจากผู้จัดการ; ผู้จัดการ/เจ้าของใส่เหตุผลใน note */
+  approvalCode: z.string().trim().regex(/^[0-9]{6}$/).nullable().optional(),
+  note: z.string().trim().max(300).nullable().optional(),
 });
 
 /** ชำระเงิน: ราคา/ส่วนลด/ยอดรวมคำนวณใหม่ที่ฐานข้อมูล; ส่ง key เดิมซ้ำจะได้ออเดอร์เดิม ไม่ตัดเงินซ้ำ */
@@ -72,12 +75,14 @@ export async function checkout(input: z.infer<typeof checkoutSchema>): Promise<A
     ? await supabase.rpc("checkout_member_order", {
         p_idempotency_key: v.idempotencyKey, p_shift_id: v.shiftId, p_items: v.items, p_discount_id: v.discountId,
         p_method: v.method, p_received_satang: v.receivedSatang, p_reference: v.reference ?? null,
-        p_customer_id: v.customerId ?? null, p_note: null, p_member_coupon_id: v.memberCouponId ?? null,
+        p_customer_id: v.customerId ?? null, p_note: v.note || null, p_member_coupon_id: v.memberCouponId ?? null,
+        p_approval_code: v.approvalCode ?? null,
       })
     : await supabase.rpc("checkout_order", {
         p_idempotency_key: v.idempotencyKey, p_shift_id: v.shiftId, p_items: v.items, p_discount_id: v.discountId,
         p_method: v.method, p_received_satang: v.receivedSatang, p_reference: v.reference ?? null,
-        p_customer_id: v.customerId ?? null, p_note: null,
+        p_customer_id: v.customerId ?? null, p_note: v.note || null,
+        p_approval_code: v.approvalCode ?? null,
       });
   if (error) return fail(error.message);
   const orderId = data as string;

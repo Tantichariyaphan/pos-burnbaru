@@ -49,14 +49,18 @@ function Table({ title, head, rows, empty = "ไม่มีข้อมูล�
   );
 }
 
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
-  await requirePermission("reports");
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; branch?: string }> }) {
+  const me = await requirePermission("reports");
   const sp = await searchParams;
   const today = bangkokToday();
   const from = isIsoDate(sp.from) ? sp.from : today;
   const to = isIsoDate(sp.to) && sp.to >= from ? sp.to : from;
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("sales_report", { p_from: from, p_to: to });
+  // เจ้าของเลือกดูรายสาขาได้ (ผู้จัดการเห็นเฉพาะสาขาตัวเอง — ฐานข้อมูลบังคับ)
+  const { data: br } = me.role === "owner" ? await supabase.from("branches").select("id,name").order("created_at") : { data: null };
+  const branches = (br as { id: string; name: string }[] | null) ?? undefined;
+  const branch = branches?.some((x) => x.id === sp.branch) ? sp.branch : undefined;
+  const { data, error } = await supabase.rpc("sales_report", { p_from: from, p_to: to, p_branch: branch ?? null });
   const r = data as Report | null;
   const b = formatBaht;
 
@@ -66,7 +70,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <DateFilter action="/reports" from={from} to={to} presets={[
         { label: "วันนี้", from: today, to: today }, { label: "เมื่อวาน", from: addDays(today, -1), to: addDays(today, -1) },
         { label: "7 วัน", from: addDays(today, -6), to: today }, { label: "30 วัน", from: addDays(today, -29), to: today },
-      ]} />
+      ]} branches={branches} branch={branch} />
       {error && <Notice tone="error">{friendlyError(error.message)}</Notice>}
       {r && (
         <>

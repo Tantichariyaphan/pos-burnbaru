@@ -20,6 +20,7 @@ import { PaidPanel } from "./paid-panel";
 import { CheckoutDialog } from "./checkout-dialog";
 import { CloseShiftDialog, OpenShiftOverlay } from "./shift-dialogs";
 import { QueueQrDialog } from "./queue-qr-dialog";
+import type { Role } from "@/lib/roles";
 import { addProduct } from "@/lib/cart";
 import { setQty, removeLine, toggleAddon } from "@/lib/cart";
 
@@ -27,7 +28,7 @@ export interface PosProps {
   denied: boolean;
   membershipEnabled: boolean;
   loadError: string | null;
-  employee: { id: string; name: string; role: string };
+  employee: { id: string; name: string; role: Role };
   register: Register | null;
   shift: Shift | null;
   categories: Category[];
@@ -62,7 +63,7 @@ export function PosClient(props: PosProps) {
 
   const discount: CartDiscount | null = useMemo(() => {
     const d = props.discounts.find((x) => x.id === discountId);
-    return d ? { id: d.id, name: d.name, kind: d.kind, value: d.value } : null;
+    return d ? { id: d.id, name: d.name, kind: d.kind, value: d.value, requiresApproval: d.requires_approval ?? false } : null;
   }, [props.discounts, discountId]);
   const totals = useMemo(() => cartTotals(cart, discount), [cart, discount]);
 
@@ -204,7 +205,7 @@ export function PosClient(props: PosProps) {
       {shift && (
         <CheckoutDialog
           open={checkoutOpen} onClose={() => setCheckoutOpen(false)}
-          shiftId={shift.id} cart={cart} totals={totals} discount={discount} orders={orders}
+          shiftId={shift.id} cart={cart} totals={totals} discount={discount} orders={orders} role={employee.role}
           customers={settings.customers_enabled ? props.customers : null}
           membershipEnabled={props.membershipEnabled}
           onPaid={() => { clearOrder(); void refreshOrders(); }}

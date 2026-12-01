@@ -115,12 +115,13 @@ export async function saveAddon(input: {
 }
 
 export async function saveDiscount(input: {
-  id?: string; name: string; kind: "percent" | "fixed"; amount: string; active: boolean;
+  id?: string; name: string; kind: "percent" | "fixed"; amount: string; active: boolean; requiresApproval?: boolean;
 }): Promise<ActionResult> {
   const a = await authorize("products");
   if ("error" in a) return failText(a.error);
   const p = z.object({
     id: uuid.optional(), name, kind: z.enum(["percent", "fixed"]), amount: z.string().max(20), active: z.boolean(),
+    requiresApproval: z.boolean().optional(),
   }).safeParse(input);
   if (!p.success) return failText(p.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง");
   let value: number | null;
@@ -134,7 +135,9 @@ export async function saveDiscount(input: {
     if (value === null || value <= 0) return failText("จำนวนเงินส่วนลดไม่ถูกต้อง");
   }
   const supabase = await db();
-  const row = { name: p.data.name, kind: p.data.kind, value, active: p.data.active };
+  // การตั้งว่าส่วนลดต้องอนุมัติ เป็นมาตรการกันทุจริต — เฉพาะเจ้าของแก้ได้ (ผู้จัดการแก้ชื่อ/ค่า/เปิดปิดได้ตามเดิม)
+  const row: Record<string, unknown> = { name: p.data.name, kind: p.data.kind, value, active: p.data.active };
+  if (a.emp.role === "owner" && p.data.requiresApproval !== undefined) row.requires_approval = p.data.requiresApproval;
   const { error } = p.data.id
     ? await supabase.from("discounts").update(row).eq("id", p.data.id)
     : await supabase.from("discounts").insert(row);

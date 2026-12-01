@@ -10,6 +10,7 @@ import { cartTotals, lineTotal, toCheckoutItems, type CartDiscount, type CartLin
 import { formatOrderNo } from "@/lib/order-status";
 import { formatQueueNo, queueUrl } from "@/lib/production";
 import { satangToInput } from "@/lib/queries";
+import type { Role } from "@/lib/roles";
 import type { Customer, MemberSummary, Order } from "@/types/db";
 import { MemberPicker } from "./member-picker";
 import { MemberResult } from "./member-result";
@@ -17,8 +18,9 @@ import { MemberResult } from "./member-result";
 type Method = "cash" | "transfer";
 
 export function CheckoutDialog({
-  open, onClose, shiftId, cart, totals: baseTotals, discount, orders, customers, membershipEnabled, onPaid,
+  open, onClose, shiftId, cart, totals: baseTotals, discount, orders, customers, membershipEnabled, onPaid, role,
 }: {
+  role: Role;
   open: boolean; onClose: () => void; shiftId: string; cart: CartLine[]; totals: CartTotals;
   discount: CartDiscount | null; orders: Order[]; customers: Customer[] | null; membershipEnabled: boolean; onPaid: () => void;
 }) {
@@ -29,6 +31,8 @@ export function CheckoutDialog({
   const [customerId, setCustomerId] = useState("");
   const [member, setMember] = useState<MemberSummary | null>(null);
   const [couponId, setCouponId] = useState<string | null>(null);
+  const [approvalCode, setApprovalCode] = useState("");
+  const [discountNote, setDiscountNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ orderId: string; change: number; method: Method; total: number; queue: { queueNo: number; token: string } | null } | null>(null);
@@ -40,7 +44,7 @@ export function CheckoutDialog({
     if (open) {
       keyRef.current = newKey();
       setMethod("cash"); setReceived(""); setReference(""); setConfirmedTransfer(false);
-      setCustomerId(""); setMember(null); setCouponId(null); setError(null); setResult(null); setSubmitting(false); lock.current = false;
+      setCustomerId(""); setMember(null); setCouponId(null); setApprovalCode(""); setDiscountNote(""); setError(null); setResult(null); setSubmitting(false); lock.current = false;
     }
   }, [open]);
 
@@ -53,8 +57,12 @@ export function CheckoutDialog({
   const total = totals.total;
   const receivedSatang = method === "cash" ? bahtToSatang(received) : total;
   const change = method === "cash" && receivedSatang !== null ? calcChange(receivedSatang, total) : 0;
+  // ส่วนลดที่ตั้งว่า "ต้องอนุมัติ" (ไม่รวมคูปองสมาชิก): แคชเชียร์ต้องมีรหัส 6 หลักจากผู้จัดการ, ผู้จัดการ/เจ้าของต้องระบุเหตุผล
+  const needsApproval = !coupon && !!discount?.requiresApproval;
+  const isCashier = role === "cashier";
+  const approvalOk = !needsApproval || (isCashier ? /^[0-9]{6}$/.test(approvalCode) : discountNote.trim().length > 0);
   const canConfirm =
-    !submitting && total > 0 &&
+    !submitting && total > 0 && approvalOk &&
     (method === "cash" ? receivedSatang !== null && receivedSatang >= total : confirmedTransfer);
 
   const confirm = async () => {
@@ -69,6 +77,8 @@ export function CheckoutDialog({
         reference: method === "transfer" ? reference.trim() || null : null,
         customerId: (membershipEnabled ? member?.member.customer_id : customerId) || null,
         memberCouponId: coupon?.id ?? null,
+        approvalCode: needsApproval && isCashier ? approvalCode : null,
+        note: needsApproval && !isCashier ? discountNote.trim() : null,
       });
       if (!r.ok) { setError(r.error); lock.current = false; return; }
       setResult({ orderId: r.data!.orderId, change, method, total, queue: r.data!.queue ?? null });
@@ -166,6 +176,23 @@ export function CheckoutDialog({
               <dd className="tnum text-4xl font-bold text-matcha-800">{formatBaht(total)}</dd>
             </div>
           </dl>
+          {needsApproval && (
+            <div className="mt-3 space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-3" data-testid="approval">
+              <div className="text-sm font-semibold text-amber-900">ส่วนลดนี้ต้องได้รับอนุมัติ</div>
+              {isCashier ? (
+                <label className="block text-sm">
+                  <span className="mb-1 block text-stone-700">รหัสอนุมัติ 6 หลักจากผู้จัดการ (ผู้จัดการออกรหัสที่หน้า “ตรวจสอบการเงิน”)</span>
+                  <input className={inputCls} inputMode="numeric" autoComplete="off" maxLength={6} value={approvalCode}
+                    onChange={(e) => setApprovalCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="______" />
+                </label>
+              ) : (
+                <label className="block text-sm">
+                  <span className="mb-1 block text-stone-700">เหตุผลที่ให้ส่วนลด (บันทึกไว้ตรวจสอบ)</span>
+                  <input className={inputCls} maxLength={300} value={discountNote} onChange={(e) => setDiscountNote(e.target.value)} />
+                </label>
+              )}
+            </div>
+          )}
           {membershipEnabled && (
             <MemberPicker
               cart={cart} netSatang={total} grossSatang={baseTotals.subtotal} hasManualDiscount={!!discount}

@@ -25,6 +25,12 @@ for f in migrations/*.sql; do echo "• apply $f"; "${PSQL[@]}" -f "$f"; done
 "${PSQL[@]}" -f seed.sql   # รันซ้ำต้องไม่สร้างข้อมูลซ้ำ
 echo "• run tests/financial.test.sql"
 "${PSQL[@]}" -f tests/financial.test.sql
+echo "• run tests/branches.test.sql"
+"${PSQL[@]}" -f tests/branches.test.sql
+echo "• concurrency: สาขา (รหัสอนุมัติ/เลขที่ออเดอร์/ปิดกะ)"
+bash tests/branches_concurrency.sh "$URL"
+echo "• migration: อัปเกรด 0005→0006 ข้อมูลเดิมต้องไม่เปลี่ยน"
+bash tests/branches_migration.sh "$URL"
 echo "• run tests/queue.test.sql"
 "${PSQL[@]}" -f tests/queue.test.sql
 echo "• concurrency: ส่ง checkout ด้วย idempotency key เดียวกันพร้อมกัน"

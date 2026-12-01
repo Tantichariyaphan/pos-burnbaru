@@ -12,7 +12,8 @@ type Recipe = { product_id: string; inventory_item_id: string; qty_per_unit: num
 const KIND: Record<string, string> = { receive: "รับของ", sale: "ขาย", waste: "ของเสีย", adjust: "ปรับยอด" };
 const num = (n: number) => Number(n).toLocaleString("th-TH", { maximumFractionDigits: 3 });
 
-export function InventoryManager({ items, recipes, products, movements }: { items: InventoryItem[]; recipes: Recipe[]; products: Product[]; movements: StockMovement[] }) {
+export function InventoryManager({ items, recipes, products, movements, branches }: { items: InventoryItem[]; recipes: Recipe[]; products: Product[]; movements: StockMovement[]; branches: { id: string; name: string }[] | null }) {
+  const branchName = (id?: string) => branches?.find((b) => b.id === id)?.name;
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +42,7 @@ export function InventoryManager({ items, recipes, products, movements }: { item
               <li key={i.id} className="glass rounded-2xl p-3">
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold">{i.name} {!i.active && <Badge tone="neutral">ปิดใช้งาน</Badge>} {low && <Badge tone="unpaid">ใกล้หมด</Badge>}</div>
+                    <div className="font-semibold">{i.name} {branchName(i.branch_id) && <Badge tone="neutral">{branchName(i.branch_id)}</Badge>} {!i.active && <Badge tone="neutral">ปิดใช้งาน</Badge>} {low && <Badge tone="unpaid">ใกล้หมด</Badge>}</div>
                     <div className={cn("tnum text-2xl font-bold", i.qty_on_hand < 0 && "text-refund")}>{num(i.qty_on_hand)} <span className="text-sm font-normal text-stone-500">{i.unit}</span></div>
                     <div className="text-xs text-stone-500">แจ้งเตือนเมื่อเหลือ ≤ {num(i.low_stock_level)}</div>
                   </div>
@@ -86,8 +87,16 @@ export function InventoryManager({ items, recipes, products, movements }: { item
         footer={<div className="flex items-center justify-end gap-2">{error && <div className="mr-auto flex-1"><Notice tone="error">{error}</Notice></div>}
           <Button onClick={() => setItemEdit(null)}>ยกเลิก</Button>
           <Button variant="primary" disabled={busy || !itemEdit?.name?.trim() || Number.isNaN(toNum(itemEdit?.lowText ?? ""))}
-            onClick={() => itemEdit && run(() => saveInventoryItem({ id: itemEdit.id, name: itemEdit.name ?? "", unit: itemEdit.unit ?? "หน่วย", lowStock: toNum(itemEdit.lowText), active: itemEdit.active ?? true }), () => setItemEdit(null))}>บันทึก</Button></div>}>
+            onClick={() => itemEdit && run(() => saveInventoryItem({ id: itemEdit.id, name: itemEdit.name ?? "", unit: itemEdit.unit ?? "หน่วย", lowStock: toNum(itemEdit.lowText), active: itemEdit.active ?? true, branchId: itemEdit.branch_id ?? null }), () => setItemEdit(null))}>บันทึก</Button></div>}>
         {itemEdit && <div className="space-y-3">
+          {branches && !itemEdit.id && (
+            <Field label="สาขา" hint="สต็อกแยกตามสาขา — เลือกแล้วย้ายภายหลังไม่ได้">
+              <select className={inputCls} value={itemEdit.branch_id ?? ""} onChange={(e) => setItemEdit({ ...itemEdit, branch_id: e.target.value })}>
+                <option value="">— เลือกสาขา —</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </Field>
+          )}
           <Field label="ชื่อวัตถุดิบ"><input className={inputCls} value={itemEdit.name ?? ""} onChange={(e) => setItemEdit({ ...itemEdit, name: e.target.value })} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="หน่วย"><input className={inputCls} value={itemEdit.unit ?? ""} onChange={(e) => setItemEdit({ ...itemEdit, unit: e.target.value })} /></Field>

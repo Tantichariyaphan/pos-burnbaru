@@ -85,7 +85,9 @@ export function CloseShiftDialog({ open, onClose, shiftId, onClosed }: { open: b
   }, [open, shiftId]);
 
   const countedSatang = counted === "" ? null : bahtToSatang(counted);
-  const variance = summary && countedSatang !== null ? cashVariance(countedSatang, summary.expected_cash_satang) : null;
+  // นับเงินแบบปิดตา: แคชเชียร์ไม่ได้รับยอดที่ควรมีจากฐานข้อมูล (expected_cash_satang ว่าง) จึงไม่เห็นส่วนต่างก่อนยืนยัน
+  const blind = !!summary && summary.expected_cash_satang === undefined;
+  const variance = summary && !blind && countedSatang !== null ? cashVariance(countedSatang, summary.expected_cash_satang!) : null;
 
   const submit = async () => {
     if (countedSatang === null || busy) return;
@@ -111,6 +113,12 @@ export function CloseShiftDialog({ open, onClose, shiftId, onClosed }: { open: b
           </div>
         }
       >
+        {final.expected_cash_satang === undefined && (
+          <div className="mb-4"><Notice tone="success">บันทึกยอดเงินสดที่นับได้แล้ว — ผู้จัดการ/เจ้าของจะตรวจสอบกับระบบภายหลัง</Notice></div>
+        )}
+        {final.expected_cash_satang !== undefined && final.needs_review && (
+          <div className="mb-4"><Notice tone="warn">ผลต่างเงินสดเกินเกณฑ์ — เข้าคิวรอตรวจสอบแล้ว (หน้า “ตรวจสอบการเงิน”)</Notice></div>
+        )}
         <ShiftSummaryView s={final} />
       </Modal>
     );
@@ -147,15 +155,18 @@ export function CloseShiftDialog({ open, onClose, shiftId, onClosed }: { open: b
                 <span className="text-sm text-stone-600">เงินสดที่นับได้จริง</span>
                 <span className="tnum text-3xl font-semibold" data-testid="counted">฿{counted === "" ? "0" : counted}</span>
               </div>
-              <div className="flex items-baseline justify-between rounded-2xl px-4 py-2" style={{ background: variance === null ? "#f5f5f4" : variance === 0 ? "#ecfdf5" : "#fff1f2" }}>
-                <span className="text-sm text-stone-600">ส่วนต่าง (นับได้ − ควรมี {formatBaht(summary.expected_cash_satang)})</span>
-                <span className={`tnum text-2xl font-bold ${variance === null ? "text-stone-400" : variance === 0 ? "text-paid" : "text-refund"}`} data-testid="variance">
-                  {variance === null ? "—" : (variance > 0 ? "+" : "") + formatBaht(variance)}
-                </span>
-              </div>
+              {!blind && (
+                <div className="flex items-baseline justify-between rounded-2xl px-4 py-2" style={{ background: variance === null ? "#f5f5f4" : variance === 0 ? "#ecfdf5" : "#fff1f2" }}>
+                  <span className="text-sm text-stone-600">ส่วนต่าง (นับได้ − ควรมี {formatBaht(summary.expected_cash_satang ?? 0)})</span>
+                  <span className={`tnum text-2xl font-bold ${variance === null ? "text-stone-400" : variance === 0 ? "text-paid" : "text-refund"}`} data-testid="variance">
+                    {variance === null ? "—" : (variance > 0 ? "+" : "") + formatBaht(variance)}
+                  </span>
+                </div>
+              )}
+              {blind && <Notice tone="info">นับเงินสดในลิ้นชักให้ครบ แล้วกรอกตามจริง — ระบบจะไม่แสดงยอดที่ควรมี (นับเงินแบบปิดตา) ผู้จัดการจะตรวจสอบภายหลัง</Notice>}
               {step === "confirm" ? (
-                <Notice tone={variance === 0 ? "success" : "warn"}>
-                  {variance === 0
+                <Notice tone={blind || variance === 0 ? "success" : "warn"}>
+                  {blind ? "ยืนยันยอดที่นับได้ตามจริง — หลังปิดกะจะแก้ไขตัวเลขไม่ได้" : variance === 0
                     ? "เงินสดตรงกับระบบ ยืนยันปิดกะได้เลย — หลังปิดกะจะแก้ไขตัวเลขไม่ได้"
                     : `เงินสด${(variance ?? 0) > 0 ? "เกิน" : "ขาด"} ${formatBaht(Math.abs(variance ?? 0))} — ตรวจนับอีกครั้งก่อนยืนยัน หลังปิดกะจะแก้ไขตัวเลขไม่ได้`}
                 </Notice>

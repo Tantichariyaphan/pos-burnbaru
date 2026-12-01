@@ -112,9 +112,9 @@ declare
 begin
   insert into auth.users(id, email) values (v_owner, 'owner@cafe.test');
   insert into auth.users(id, email, raw_app_meta_data)
-    values (v_mgr, 'mgr@cafe.test', '{"pos_role":"manager","pos_name":"Mgr"}');
+    values (v_mgr, 'mgr@cafe.test', '{"pos_role":"manager","pos_name":"Mgr","pos_branch":"b0000000-0000-4000-8000-000000000001"}');
   insert into auth.users(id, email, raw_app_meta_data)
-    values (v_cash, 'cashier@cafe.test', '{"pos_role":"cashier","pos_name":"Narumon"}');
+    values (v_cash, 'cashier@cafe.test', '{"pos_role":"cashier","pos_name":"Narumon","pos_branch":"b0000000-0000-4000-8000-000000000001"}');
   insert into auth.users(id, email) values (v_stranger, 'stranger@cafe.test');
   -- พยายามยกระดับสิทธิ์ผ่าน user_metadata (ผู้สมัครเองแก้ได้) ต้องไม่ได้ผล
   insert into auth.users(id, email, raw_user_meta_data)
@@ -482,12 +482,16 @@ begin
   s := public.close_shift(v_shift, 82000, 'ทอนผิด 2 ครั้ง');
   perform t.logout();
 
-  perform t.n('ปิดกะ: expected', (s->>'expected_cash_satang')::bigint, 82210);
+  -- ปิดกะแบบนับเงินปิดตา: แคชเชียร์ไม่ได้รับยอดที่ระบบคาด/ผลต่างกลับมา แต่ข้อมูลจริงถูกบันทึกครบ
+  perform t.n('ปิดกะ (แคชเชียร์): ไม่เห็น expected', (s ? 'expected_cash_satang')::int, 0);
+  perform t.n('ปิดกะ (แคชเชียร์): ไม่เห็น variance', (s ? 'variance_satang')::int, 0);
+  perform t.n('ปิดกะ: expected (ในฐานข้อมูล)', (select expected_cash_satang from public.shifts where id = v_shift), 82210);
   perform t.n('ปิดกะ: counted', (s->>'counted_cash_satang')::bigint, 82000);
-  perform t.n('ปิดกะ: variance = counted − expected', (s->>'variance_satang')::bigint, -210);
+  perform t.n('ปิดกะ: variance = counted − expected (ในฐานข้อมูล)', (select variance_satang from public.shifts where id = v_shift), -210);
   perform t.s('กะถูกปิด', (select status from public.shifts where id = v_shift), 'closed');
   perform t.n('เก็บ snapshot ลงตารางกะ',
-              (select count(*) from public.shifts where id = v_shift and variance_satang = -210 and summary = s and closed_by = t.id('cashier')), 1);
+              (select count(*) from public.shifts where id = v_shift and variance_satang = -210
+                  and (summary->>'expected_cash_satang')::int = 82210 and closed_by = t.id('cashier')), 1);
 
   perform t.fails('ปิดกะซ้ำไม่ได้', 'cashier', format('select public.close_shift(%L, 82000)', v_shift), 'SHIFT_NOT_OPEN');
   perform t.fails('ปิดกะแล้วรับชำระไม่ได้', 'cashier',
@@ -572,8 +576,8 @@ do $$
 declare v_closed uuid := (select id from public.shifts where status = 'closed' limit 1);
 begin
   -- ออเดอร์ย้อนหลังเมื่อวาน (แทรกโดย superuser เพื่อทดสอบ RLS)
-  insert into public.orders(order_no, business_date, shift_id, employee_id, subtotal_satang, total_satang)
-  select 1, public.bkk_today() - 1, v_closed, opened_by, 100, 100 from public.shifts where id = v_closed;
+  insert into public.orders(order_no, business_date, shift_id, employee_id, subtotal_satang, total_satang, branch_id)
+  select 1, public.bkk_today() - 1, v_closed, opened_by, 100, 100, branch_id from public.shifts where id = v_closed;
 
   perform t.login('cashier');
   perform t.n('แคชเชียร์ไม่เห็นออเดอร์ของวันก่อน', (select count(*) from public.orders where business_date < public.bkk_today()), 0);
@@ -600,7 +604,7 @@ declare
   v_item uuid; v_key uuid := gen_random_uuid(); v_o uuid; v_o2 uuid;
 begin
   perform t.as('owner', 'update public.settings set inventory_enabled = true');
-  perform t.as('mgr', $q$ insert into public.inventory_items(name, unit) values ('นมสด', 'ml') $q$);
+  perform t.as('mgr', $q$ insert into public.inventory_items(name, unit, branch_id) values ('นมสด', 'ml', public.auth_branch_id()) $q$);
   v_item := (select id from public.inventory_items where name = 'นมสด');
   perform t.as('mgr', format('select public.adjust_stock(%L, %L, 10000, %L)', v_item, 'receive', 'รับของ'));
   perform t.as('mgr', format('insert into public.recipes(product_id, inventory_item_id, qty_per_unit) values (%L, %L, 200)',

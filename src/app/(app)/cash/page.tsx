@@ -21,6 +21,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const to = !isCashier && isIsoDate(sp.to) && sp.to >= from ? sp.to : from;
 
   const supabase = await createClient();
+  const { data: br } = emp.role === "owner" ? await supabase.from("branches").select("id,name").eq("active", true).order("created_at") : { data: null };
   const { data: shiftRow } = await supabase.from("shifts").select("id,status,opened_at,opening_cash_satang").eq("status", "open").limit(1).maybeSingle();
   const shift = shiftRow as Pick<Shift, "id" | "status" | "opened_at" | "opening_cash_satang"> | null;
   let summary: ShiftSummary | null = null;
@@ -44,15 +45,17 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   return (
     <PageBody>
       <PageHeader title="เงินเข้า-ออก" subtitle="บันทึกเงินที่เข้า/ออกจากร้าน — รายจ่ายไม่นับเป็นยอดขาย" />
-      {summary ? (
+      {summary && summary.expected_cash_satang === undefined ? (
+        <Notice tone="info">เปิดกะอยู่ — ยอดเงินสดที่ควรมีในลิ้นชักแสดงให้ผู้จัดการ/เจ้าของเท่านั้น (นับเงินแบบปิดตา)</Notice>
+      ) : summary ? (
         <div className="glass flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3">
           <span className="text-sm text-stone-600">เงินสดที่ควรมีในลิ้นชักตอนนี้</span>
-          <span className="tnum text-2xl font-bold text-matcha-800">{formatBaht(summary.expected_cash_satang)}</span>
+          <span className="tnum text-2xl font-bold text-matcha-800">{formatBaht(summary.expected_cash_satang ?? 0)}</span>
         </div>
       ) : (
         <Notice tone="warn">ยังไม่เปิดกะ — บันทึกได้เฉพาะรายการ “โอนเงิน” (รายการเงินสดต้องเปิดกะก่อนที่หน้า POS)</Notice>
       )}
-      <CashForm shiftId={shift?.id ?? null} />
+      <CashForm shiftId={shift?.id ?? null} branches={(br as { id: string; name: string }[] | null) ?? null} />
       {!isCashier && <DateFilter action="/cash" from={from} to={to} presets={[{ label: "วันนี้", from: today, to: today }, { label: "7 วัน", from: addDays(today, -6), to: today }]} />}
       {error && <Notice tone="error">โหลดรายการไม่สำเร็จ: {error.message}</Notice>}
       <MovementList movements={movements} names={names} reversed={Array.from(reversed)} canReverse={can(emp.role, "cash.reverse")} />

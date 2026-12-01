@@ -3,14 +3,14 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { can, type Permission, type Role } from "@/lib/roles";
 
-export interface CurrentEmployee { id: string; name: string; email: string | null; role: Role; active: boolean }
+export interface CurrentEmployee { id: string; name: string; email: string | null; role: Role; active: boolean; branch_id: string | null }
 
 /** พนักงานที่ล็อกอินอยู่ (null = ยังไม่ล็อกอิน หรือไม่มีแถวพนักงาน) — เรียกซ้ำในคำขอเดียวกันใช้ผลเดิม */
 export const getEmployee = cache(async (): Promise<CurrentEmployee | null> => {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return null;
-  const { data } = await supabase.from("employees").select("id,name,email,role,active").eq("id", auth.user.id).maybeSingle();
+  const { data } = await supabase.from("employees").select("id,name,email,role,active,branch_id").eq("id", auth.user.id).maybeSingle();
   return (data as CurrentEmployee | null) ?? null;
 });
 

@@ -6,7 +6,7 @@ export type Permission =
   | "pos" | "production" | "production.settings" | "cash" | "customers" | "help" | "members"
   | "orders.refund" | "cash.reverse"
   | "reports" | "products" | "inventory"
-  | "employees" | "settings";
+  | "employees" | "settings" | "branches" | "audit" | "discount.approve";
 
 const MATRIX: Record<Permission, Role[]> = {
   pos: ["owner", "manager", "cashier"],
@@ -23,6 +23,9 @@ const MATRIX: Record<Permission, Role[]> = {
   inventory: ["owner", "manager"],
   employees: ["owner"],
   settings: ["owner"],
+  branches: ["owner"],
+  audit: ["owner", "manager"],
+  "discount.approve": ["owner", "manager"],
 };
 
 export function can(role: Role | null | undefined, perm: Permission): boolean {
@@ -37,6 +40,8 @@ export const NAV: NavItem[] = [
   { href: "/reports", label: "รายงาน", labelEn: "Reports", icon: "chart", perm: "reports" },
   { href: "/products", label: "สินค้า", labelEn: "Products", icon: "tag", perm: "products" },
   { href: "/inventory", label: "สต็อก", labelEn: "Inventory", icon: "box", perm: "inventory" },
+  { href: "/branches", label: "สาขา", labelEn: "Branches", icon: "tag", perm: "branches" },
+  { href: "/audit", label: "ตรวจสอบการเงิน", labelEn: "Audit", icon: "chart", perm: "audit" },
   { href: "/employees", label: "พนักงาน", labelEn: "Employees", icon: "users", perm: "employees" },
   { href: "/customers", label: "ลูกค้า", labelEn: "Customers", icon: "heart", perm: "customers" },
   { href: "/members", label: "สมาชิก", labelEn: "Members", icon: "heart", perm: "members" },

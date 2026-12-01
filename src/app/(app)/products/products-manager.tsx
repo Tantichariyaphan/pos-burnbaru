@@ -41,7 +41,7 @@ const Check = ({ label, checked, onChange }: { label: string; checked: boolean; 
 );
 
 export function ProductsManager(props: {
-  categories: Category[]; products: Product[]; addons: Addon[]; productAddons: ProductAddon[]; discounts: Discount[]; salesEnabled: boolean;
+  categories: Category[]; products: Product[]; addons: Addon[]; productAddons: ProductAddon[]; discounts: Discount[]; salesEnabled: boolean; isOwner: boolean;
 }) {
   const [tab, setTab] = useState<Tab>("products");
   const missing = props.products.filter((p) => p.is_active && p.price_satang === null);
@@ -61,7 +61,7 @@ export function ProductsManager(props: {
       {tab === "products" && <ProductsTab {...props} />}
       {tab === "categories" && <CategoriesTab categories={props.categories} />}
       {tab === "addons" && <AddonsTab addons={props.addons} products={props.products} productAddons={props.productAddons} />}
-      {tab === "discounts" && <DiscountsTab discounts={props.discounts} />}
+      {tab === "discounts" && <DiscountsTab discounts={props.discounts} isOwner={props.isOwner} />}
     </div>
   );
 }
@@ -225,7 +225,7 @@ function AddonsTab({ addons, products, productAddons }: { addons: Addon[]; produ
   );
 }
 
-function DiscountsTab({ discounts }: { discounts: Discount[] }) {
+function DiscountsTab({ discounts, isOwner }: { discounts: Discount[]; isOwner: boolean }) {
   const [edit, setEdit] = useState<(Partial<Discount> & { amountText: string }) | null>(null);
   const { busy, error, setError, run } = useSave();
   return (
@@ -236,7 +236,7 @@ function DiscountsTab({ discounts }: { discounts: Discount[] }) {
           {discounts.map((d) => (
             <li key={d.id} className="flex items-center gap-2 py-2">
               <div className="flex-1">
-                <div className="font-medium">{d.name} {!d.active && <Badge tone="neutral">ปิดใช้งาน</Badge>}</div>
+                <div className="font-medium">{d.name} {!d.active && <Badge tone="neutral">ปิดใช้งาน</Badge>} {d.requires_approval && <Badge tone="unpaid">ต้องอนุมัติ</Badge>}</div>
                 <div className="tnum text-xs text-stone-500">{d.kind === "percent" ? bpToPercentLabel(d.value) : formatBaht(d.value)}</div>
               </div>
               <Button size="sm" onClick={() => { setEdit({ ...d, amountText: d.kind === "percent" ? String(d.value / 100) : satangToInput(d.value) }); setError(null); }}>แก้ไข</Button>
@@ -248,7 +248,7 @@ function DiscountsTab({ discounts }: { discounts: Discount[] }) {
         footer={<div className="flex items-center justify-end gap-2">
           {error && <div className="mr-auto flex-1"><Notice tone="error">{error}</Notice></div>}
           <Button onClick={() => setEdit(null)}>ยกเลิก</Button>
-          <Button variant="primary" disabled={busy || !edit?.name?.trim()} onClick={() => edit && run(() => saveDiscount({ id: edit.id, name: edit.name ?? "", kind: edit.kind ?? "percent", amount: edit.amountText, active: edit.active ?? true }), () => setEdit(null))}>บันทึก</Button>
+          <Button variant="primary" disabled={busy || !edit?.name?.trim()} onClick={() => edit && run(() => saveDiscount({ id: edit.id, name: edit.name ?? "", kind: edit.kind ?? "percent", amount: edit.amountText, active: edit.active ?? true, requiresApproval: isOwner ? (edit.requires_approval ?? false) : undefined }), () => setEdit(null))}>บันทึก</Button>
         </div>}>
         {edit && (
           <div className="space-y-3">
@@ -262,6 +262,7 @@ function DiscountsTab({ discounts }: { discounts: Discount[] }) {
               <input className={inputCls} inputMode="decimal" value={edit.amountText} onChange={(e) => setEdit({ ...edit, amountText: e.target.value })} />
             </Field>
             <Check label="เปิดใช้งาน" checked={edit.active ?? true} onChange={(v) => setEdit({ ...edit, active: v })} />
+            {isOwner && <Check label="ต้องอนุมัติ (แคชเชียร์ใช้ได้เมื่อมีรหัสจากผู้จัดการ / ผู้จัดการต้องใส่เหตุผล)" checked={edit.requires_approval ?? false} onChange={(v) => setEdit({ ...edit, requires_approval: v })} />}
           </div>
         )}
       </Modal>

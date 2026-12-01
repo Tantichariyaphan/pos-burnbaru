@@ -7,7 +7,7 @@ const uuid = z.string().uuid();
 
 export async function recordMovement(input: {
   idempotencyKey: string; direction: "in" | "out"; channel: "cash" | "transfer";
-  amountSatang: number; category: string; note?: string; shiftId?: string | null;
+  amountSatang: number; category: string; note?: string; shiftId?: string | null; branchId?: string | null;
 }): Promise<ActionResult> {
   const a = await authorize("cash");
   if ("error" in a) return failText(a.error);
@@ -15,7 +15,7 @@ export async function recordMovement(input: {
     idempotencyKey: uuid, direction: z.enum(["in", "out"]), channel: z.enum(["cash", "transfer"]),
     amountSatang: z.number().int().positive().max(1_000_000_000),
     category: z.string().trim().min(1).max(100), note: z.string().trim().max(500).optional(),
-    shiftId: uuid.nullable().optional(),
+    shiftId: uuid.nullable().optional(), branchId: uuid.nullable().optional(),
   }).safeParse(input);
   if (!p.success) return failText("กรุณากรอกจำนวนเงินและเหตุผลให้ถูกต้อง");
   const v = p.data;
@@ -23,6 +23,7 @@ export async function recordMovement(input: {
   const { error } = await supabase.rpc("record_cash_movement", {
     p_idempotency_key: v.idempotencyKey, p_direction: v.direction, p_channel: v.channel,
     p_amount_satang: v.amountSatang, p_category: v.category, p_note: v.note ?? null, p_shift_id: v.shiftId ?? null,
+    p_branch_id: v.branchId ?? null,
   });
   if (error) return fail(error.message);
   revalidatePath("/cash");

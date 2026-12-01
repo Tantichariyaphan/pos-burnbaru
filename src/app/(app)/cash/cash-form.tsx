@@ -10,7 +10,8 @@ const PRESETS = {
   in: ["เพิ่มเงินทอน", "รับเงินอื่น ๆ", "อื่น ๆ"],
 };
 
-export function CashForm({ shiftId }: { shiftId: string | null }) {
+export function CashForm({ shiftId, branches }: { shiftId: string | null; branches: { id: string; name: string }[] | null }) {
+  const [branchId, setBranchId] = useState("");
   const router = useRouter();
   const [direction, setDirection] = useState<"in" | "out">("out");
   const [channel, setChannel] = useState<"cash" | "transfer">(shiftId ? "cash" : "transfer");
@@ -23,7 +24,9 @@ export function CashForm({ shiftId }: { shiftId: string | null }) {
 
   const satang = bahtToSatang(amount);
   const needsShift = channel === "cash" && !shiftId;
-  const valid = satang !== null && satang > 0 && category.trim().length > 0 && !needsShift;
+  // เจ้าของไม่ผูกสาขา: รายการที่ไม่ผูกกะ (เช่น โอนเงิน) ต้องเลือกสาขา
+  const needsBranch = !!branches && !shiftId && !branchId;
+  const valid = satang !== null && satang > 0 && category.trim().length > 0 && !needsShift && !needsBranch;
 
   const seg = (on: boolean) => cn("min-h-12 flex-1 rounded-xl border text-base font-medium", on ? "border-matcha-700 bg-matcha-700 text-white" : "border-stone-300 bg-white/80 active:bg-stone-100");
 
@@ -31,7 +34,7 @@ export function CashForm({ shiftId }: { shiftId: string | null }) {
     if (!valid || satang === null || busy) return;
     setBusy(true); setMsg(null);
     try {
-      const r = await recordMovement({ idempotencyKey: key, direction, channel, amountSatang: satang, category: category.trim(), note: note.trim() || undefined, shiftId });
+      const r = await recordMovement({ idempotencyKey: key, direction, channel, amountSatang: satang, category: category.trim(), note: note.trim() || undefined, shiftId, branchId: shiftId ? null : branchId || null });
       if (!r.ok) return setMsg({ tone: "error", text: r.error });
       setMsg({ tone: "success", text: `บันทึกแล้ว: ${direction === "in" ? "เงินเข้า" : "เงินออก"} ${formatBaht(satang)} (${channel === "cash" ? "เงินสด" : "โอนเงิน"})` });
       setAmount(""); setCategory(""); setNote(""); setKey(newKey());
@@ -78,6 +81,14 @@ export function CashForm({ shiftId }: { shiftId: string | null }) {
             </div>
             <input className={inputCls} value={category} maxLength={100} onChange={(e) => setCategory(e.target.value)} placeholder="พิมพ์เหตุผลเอง" aria-label="เหตุผล" />
           </div>
+          {branches && !shiftId && (
+            <Field label="สาขา" hint="เจ้าของไม่ผูกสาขา — เลือกสาขาที่รายการนี้เกิดขึ้น">
+              <select className={inputCls} value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+                <option value="">— เลือกสาขา —</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </Field>
+          )}
           <Field label="หมายเหตุ (ไม่บังคับ)">
             <input className={inputCls} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
           </Field>

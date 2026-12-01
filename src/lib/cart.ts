@@ -18,7 +18,7 @@ export interface CartLine {
 
 export interface CartProduct { id: string; name: string; emoji: string | null; priceSatang: number }
 
-export interface CartDiscount { id: string; name: string; kind: DiscountKind; value: number }
+export interface CartDiscount { id: string; name: string; kind: DiscountKind; value: number; requiresApproval?: boolean }
 
 export function lineKey(productId: string, addonIds: string[]): string {
   return [productId, ...[...addonIds].sort()].join("|");

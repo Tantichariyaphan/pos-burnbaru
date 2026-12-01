@@ -10,26 +10,29 @@
 
 export interface ShiftSummary {
   opening_cash_satang: number;
-  cash_sales_satang: number;
-  cash_refunds_satang: number;
-  cash_in_satang: number;
-  cash_out_satang: number;
-  expected_cash_satang: number;
+  /** ฟิลด์เงินสดในลิ้นชัก (cash_*, expected_cash, variance) ฐานข้อมูลไม่ส่งให้แคชเชียร์ — นับเงินแบบปิดตา */
+  cash_sales_satang?: number;
+  cash_refunds_satang?: number;
+  cash_in_satang?: number;
+  cash_out_satang?: number;
+  expected_cash_satang?: number;
   total_sales_satang: number;
   discounts_satang: number;
   refunds_satang: number;
   net_sales_satang: number;
-  cash_payments_satang: number;
+  cash_payments_satang?: number;
   transfer_payments_satang: number;
   transfer_refunds_satang: number;
   transfer_in_satang: number;
   transfer_out_satang: number;
   order_count: number;
-  cash_order_count: number;
+  cash_order_count?: number;
   transfer_order_count: number;
   /** มีเฉพาะกะที่ปิดแล้ว */
   counted_cash_satang?: number;
   variance_satang?: number;
+  /** ส่งมาตอนปิดกะ: ผลต่างเกินเกณฑ์ → เข้าคิวรอตรวจ */
+  needs_review?: boolean;
 }
 
 export function expectedCash(p: {
