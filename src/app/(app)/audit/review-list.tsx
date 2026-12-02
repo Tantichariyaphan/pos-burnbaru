@@ -43,7 +43,6 @@ export function ReviewList({ items, isOwner }: { items: (PendingReview & { branc
           </li>
         ))}
       </ul>
-      {!isOwner && <p className="text-xs text-stone-500">ผู้ปิดกะตรวจสอบกะของตัวเองไม่ได้ — ต้องให้ผู้จัดการคนอื่นหรือเจ้าของตรวจ</p>}
     </div>
   );
 }

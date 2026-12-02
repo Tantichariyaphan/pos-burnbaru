@@ -1,6 +1,6 @@
 import { requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { addDays, bangkokToday, formatDateTime, isIsoDate } from "@/lib/time";
+import { addDays, bangkokToday, isIsoDate } from "@/lib/time";
 import { formatBaht } from "@/lib/money";
 import { friendlyError } from "@/lib/errors";
 import { DateFilter, PageBody, PageHeader } from "@/components/date-filter";
@@ -61,7 +61,6 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
         <h2 className="font-semibold">รายงานความผิดปกติต่อพนักงาน</h2>
         <DateFilter action="/audit" from={from} to={to} branches={me.role === "owner" ? branches : undefined} branch={branch}
           presets={[{ label: "7 วัน", from: addDays(today, -6), to: today }, { label: "30 วัน", from: addDays(today, -29), to: today }]} />
-        <Notice tone="info">เป็น “สัญญาณให้ตรวจ” จากกฎคงที่ (ส่วนลด ≥ 10% ของยอดและสูงกว่าค่าเฉลี่ยสาขา 2 เท่า · คืนเงิน ≥ 3 ครั้งหรือ ≥ 5% · เงินสดออก ≥ 5% · ปิดกะเงินไม่ตรงเกินเกณฑ์) ไม่ใช่ข้อสรุปว่าทุจริต</Notice>
         <div className="glass overflow-x-auto rounded-2xl p-2">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="text-xs text-stone-500">
@@ -85,7 +84,6 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-stone-500">ช่วง {from} – {to} · เกณฑ์ผลต่างเงินสด {b(r?.rules.variance_tolerance_satang ?? 0)} · สร้างเมื่อ {formatDateTime(new Date().toISOString())}</p>
       </section>
     </PageBody>
   );

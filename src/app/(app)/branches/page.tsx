@@ -18,7 +18,7 @@ export default async function BranchesPage({ searchParams }: { searchParams: Pro
   const { data, error } = await supabase.rpc("branch_overview", { p_from: from, p_to: to });
   return (
     <PageBody>
-      <PageHeader title="สาขา" subtitle="ภาพรวมทุกสาขา — ออเดอร์ กะ เงินสด และสต็อกแยกตามสาขา เมนู ราคา และสมาชิกใช้ร่วมกัน" />
+      <PageHeader title="สาขา" subtitle="ภาพรวมทุกสาขา" />
       <DateFilter action="/branches" from={from} to={to} presets={[
         { label: "วันนี้", from: today, to: today }, { label: "7 วัน", from: addDays(today, -6), to: today }, { label: "30 วัน", from: addDays(today, -29), to: today },
       ]} />

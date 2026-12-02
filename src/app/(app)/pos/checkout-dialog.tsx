@@ -181,7 +181,7 @@ export function CheckoutDialog({
               <div className="text-sm font-semibold text-amber-900">ส่วนลดนี้ต้องได้รับอนุมัติ</div>
               {isCashier ? (
                 <label className="block text-sm">
-                  <span className="mb-1 block text-stone-700">รหัสอนุมัติ 6 หลักจากผู้จัดการ (ผู้จัดการออกรหัสที่หน้า “ตรวจสอบการเงิน”)</span>
+                  <span className="mb-1 block text-stone-700">รหัสอนุมัติ 6 หลักจากผู้จัดการ</span>
                   <input className={inputCls} inputMode="numeric" autoComplete="off" maxLength={6} value={approvalCode}
                     onChange={(e) => setApprovalCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="______" />
                 </label>

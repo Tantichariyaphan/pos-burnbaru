@@ -5,6 +5,7 @@ import { lineConfig } from "@/lib/line/config";
 import { pushMessage } from "@/lib/line/client";
 import { buildNotification } from "@/lib/line/messages";
 import { dispatchOutbox } from "@/lib/outbox-dispatch";
+import { purgeOldAttendancePhotos } from "@/lib/attendance-purge";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -25,8 +26,10 @@ async function run(req: Request) {
   if (!cfg) return NextResponse.json({ success: false, error: "LINE_NOT_CONFIGURED", code: "LINE_NOT_CONFIGURED", message: "LINE ยังไม่ได้ตั้งค่า" }, { status: 503 });
   const db = createAdminClient();
   const sched = await db.rpc("membership_enqueue_scheduled");
+  // ลบรูปลงเวลาที่เก่าเกิน 7 วัน (ล้มเหลวไม่กระทบการส่งแจ้งเตือน)
+  const photos = await purgeOldAttendancePhotos().catch(() => null);
   const sent = await dispatchOutbox(db, { token: cfg.channelAccessToken, liffUrl: liffUrl(), push: pushMessage, build: buildNotification });
-  return NextResponse.json({ success: true, data: { scheduled: sched.error ? null : sched.data, ...sent }, message: "ok" });
+  return NextResponse.json({ success: true, data: { scheduled: sched.error ? null : sched.data, photosRemoved: photos?.removed ?? null, ...sent }, message: "ok" });
 }
 
 export const GET = run;

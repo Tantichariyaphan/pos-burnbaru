@@ -29,7 +29,6 @@ export function ShiftSummaryView({ s, showCount = true }: { s: ShiftSummary; sho
         <Section title="เงินสดในลิ้นชัก">
           <Row label="เงินทอนตั้งต้น" value={s.opening_cash_satang} />
           {s.counted_cash_satang !== undefined && <Row label="เงินสดที่นับได้" value={s.counted_cash_satang} />}
-          <p className="py-2 text-xs text-stone-500">ยอดเงินสดที่ควรมีและส่วนต่างแสดงให้ผู้จัดการ/เจ้าของเท่านั้น (นับเงินแบบปิดตาเพื่อความรัดกุม)</p>
         </Section>
       ) : (
       <Section title="เงินสดในลิ้นชัก">

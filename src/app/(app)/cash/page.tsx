@@ -49,9 +49,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
       <PageHeader title="เงินเข้า-ออก" subtitle="บันทึกเงินที่เข้า/ออกจากร้าน — รายจ่ายไม่นับเป็นยอดขาย" />
       {summaries.length === 0 ? (
         <Notice tone="warn">ยังไม่เปิดกะ — บันทึกได้เฉพาะรายการ “โอนเงิน” (รายการเงินสดต้องเปิดกะก่อนที่หน้า POS)</Notice>
-      ) : summaries.map(({ shift, summary }) => summary && summary.expected_cash_satang === undefined ? (
-        <Notice key={shift.id} tone="info">เปิดกะอยู่ — ยอดเงินสดที่ควรมีในลิ้นชักแสดงให้ผู้จัดการ/เจ้าของเท่านั้น (นับเงินแบบปิดตา)</Notice>
-      ) : (
+      ) : summaries.filter(({ summary }) => summary?.expected_cash_satang !== undefined).map(({ shift, summary }) => (
         <div key={shift.id} className="glass flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3">
           <span className="text-sm text-stone-600">เงินสดที่ควรมีในลิ้นชักตอนนี้{summaries.length > 1 ? ` · ${branchNames.get(shift.branch_id) ?? "-"}` : ""}</span>
           <span className="tnum text-2xl font-bold text-matcha-800">{formatBaht(summary?.expected_cash_satang ?? 0)}</span>

@@ -6,7 +6,7 @@ export type Permission =
   | "pos" | "production" | "production.settings" | "cash" | "customers" | "help" | "members"
   | "orders.refund" | "cash.reverse"
   | "reports" | "products" | "inventory"
-  | "employees" | "settings" | "branches" | "audit" | "discount.approve";
+  | "employees" | "settings" | "branches" | "audit" | "discount.approve" | "clock" | "attendance";
 
 const MATRIX: Record<Permission, Role[]> = {
   pos: ["owner", "manager", "cashier"],
@@ -24,6 +24,8 @@ const MATRIX: Record<Permission, Role[]> = {
   employees: ["owner"],
   settings: ["owner"],
   branches: ["owner"],
+  clock: ["owner", "manager", "cashier"],
+  attendance: ["owner", "manager"],
   audit: ["owner", "manager"],
   "discount.approve": ["owner", "manager"],
 };
@@ -41,6 +43,8 @@ export const NAV: NavItem[] = [
   { href: "/products", label: "สินค้า", labelEn: "Products", icon: "tag", perm: "products" },
   { href: "/inventory", label: "สต็อก", labelEn: "Inventory", icon: "box", perm: "inventory" },
   { href: "/branches", label: "สาขา", labelEn: "Branches", icon: "tag", perm: "branches" },
+  { href: "/clock", label: "ลงเวลา", labelEn: "Time clock", icon: "check", perm: "clock" },
+  { href: "/attendance", label: "เวลาทำงาน", labelEn: "Attendance", icon: "users", perm: "attendance" },
   { href: "/audit", label: "ตรวจสอบการเงิน", labelEn: "Audit", icon: "chart", perm: "audit" },
   { href: "/employees", label: "พนักงาน", labelEn: "Employees", icon: "users", perm: "employees" },
   { href: "/customers", label: "ลูกค้า", labelEn: "Customers", icon: "heart", perm: "customers" },

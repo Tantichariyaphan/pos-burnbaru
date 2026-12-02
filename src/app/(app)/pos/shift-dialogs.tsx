@@ -115,9 +115,6 @@ export function CloseShiftDialog({ open, onClose, shiftId, onClosed }: { open: b
           </div>
         }
       >
-        {final.expected_cash_satang === undefined && (
-          <div className="mb-4"><Notice tone="success">บันทึกยอดเงินสดที่นับได้แล้ว — ผู้จัดการ/เจ้าของจะตรวจสอบกับระบบภายหลัง</Notice></div>
-        )}
         {final.expected_cash_satang !== undefined && final.needs_review && (
           <div className="mb-4"><Notice tone="warn">ผลต่างเงินสดเกินเกณฑ์ — เข้าคิวรอตรวจสอบแล้ว (หน้า “ตรวจสอบการเงิน”)</Notice></div>
         )}
@@ -181,10 +178,9 @@ export function CloseShiftDialog({ open, onClose, shiftId, onClosed }: { open: b
                   </span>
                 </div>
               )}
-              {blind && <Notice tone="info">นับเงินสดในลิ้นชักให้ครบ แล้วกรอกตามจริง — ระบบจะไม่แสดงยอดที่ควรมี (นับเงินแบบปิดตา) ผู้จัดการจะตรวจสอบภายหลัง</Notice>}
               {step === "confirm" ? (
                 <Notice tone={blind || variance === 0 ? "success" : "warn"}>
-                  {blind ? "ยืนยันยอดที่นับได้ตามจริง — หลังปิดกะจะแก้ไขตัวเลขไม่ได้" : variance === 0
+                  {blind ? "ยืนยันปิดกะ — หลังปิดกะแก้ไขตัวเลขไม่ได้" : variance === 0
                     ? "เงินสดตรงกับระบบ ยืนยันปิดกะได้เลย — หลังปิดกะจะแก้ไขตัวเลขไม่ได้"
                     : `เงินสด${(variance ?? 0) > 0 ? "เกิน" : "ขาด"} ${formatBaht(Math.abs(variance ?? 0))} — ตรวจนับอีกครั้งก่อนยืนยัน หลังปิดกะจะแก้ไขตัวเลขไม่ได้`}
                 </Notice>

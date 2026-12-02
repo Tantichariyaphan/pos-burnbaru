@@ -67,7 +67,6 @@ export function BranchesManager({ rows }: { rows: BranchRow[] }) {
               <input className={inputCls} value={form.code} maxLength={20} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} />
             </Field>
             <Field label="ชื่อสาขา"><input className={inputCls} value={form.name} maxLength={100} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Notice tone="info">ระบบสร้างเครื่อง POS เครื่องแรกให้อัตโนมัติ — จากนั้นสร้างพนักงานผูกสาขานี้ที่หน้า “พนักงาน”</Notice>
           </div>
         )}
       </Modal>
