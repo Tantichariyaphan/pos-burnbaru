@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { closeShift, getShiftSummary, openShift } from "@/app/actions/pos";
+import { closeShift, getShiftMovements, getShiftSummary, openShift, type ShiftMovement } from "@/app/actions/pos";
 import { Button, Modal, NumPad, Notice, Spinner } from "@/components/ui";
 import { ShiftSummaryView } from "@/components/shift-summary";
 import { bahtToSatang, formatBaht } from "@/lib/money";
@@ -66,6 +66,7 @@ export function OpenShiftOverlay({ register, employeeName, onOpened }: { registe
 
 export function CloseShiftDialog({ open, onClose, shiftId, onClosed }: { open: boolean; onClose: () => void; shiftId: string; onClosed: () => void }) {
   const [summary, setSummary] = useState<ShiftSummary | null>(null);
+  const [movements, setMovements] = useState<ShiftMovement[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [counted, setCounted] = useState("");
   const [note, setNote] = useState("");
@@ -76,11 +77,12 @@ export function CloseShiftDialog({ open, onClose, shiftId, onClosed }: { open: b
 
   useEffect(() => {
     if (!open) return;
-    setSummary(null); setLoadError(null); setCounted(""); setNote(""); setStep("count"); setError(null); setFinal(null);
+    setSummary(null); setMovements([]); setLoadError(null); setCounted(""); setNote(""); setStep("count"); setError(null); setFinal(null);
     let alive = true;
     getShiftSummary(shiftId)
       .then((r) => { if (!alive) return; if (r.ok) setSummary(r.data!); else setLoadError(r.error); })
       .catch(() => alive && setLoadError("โหลดสรุปกะไม่สำเร็จ กรุณาลองใหม่"));
+    getShiftMovements(shiftId).then((r) => { if (alive && r.ok) setMovements(r.data ?? []); }).catch(() => undefined);
     return () => { alive = false; };
   }, [open, shiftId]);
 
@@ -149,6 +151,22 @@ export function CloseShiftDialog({ open, onClose, shiftId, onClosed }: { open: b
       {summary && (
         <div className="space-y-5">
           <ShiftSummaryView s={summary} />
+          {blind && (
+            <div className="rounded-2xl border border-stone-200 bg-white/70 p-3 text-sm">
+              <div className="mb-1 font-semibold">รายการเงินเข้า-ออกที่บันทึกในกะนี้</div>
+              {movements.length === 0 ? <div className="text-stone-500">ไม่มีรายการ</div> : (
+                <ul className="divide-y divide-stone-200/70">
+                  {movements.map((m) => (
+                    <li key={m.id} className="flex justify-between gap-2 py-1">
+                      <span>{m.direction === "in" ? "เงินเข้า" : "เงินออก"} · {m.channel === "cash" ? "เงินสด" : "โอน"} · {m.category}{m.reverses_id ? " (กลับรายการ)" : ""}</span>
+                      <span className="tnum">{formatBaht(m.amount_satang)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-1 text-xs text-stone-500">เงินที่จ่ายออกไปแล้วระบบหักให้ตอนเทียบยอด — นับเฉพาะเงินสดที่เหลืออยู่ในลิ้นชักจริง</p>
+            </div>
+          )}
           <div className="grid gap-4 border-t border-stone-200 pt-4 md:grid-cols-[1fr_320px]">
             <div className="space-y-3">
               <div className="flex items-baseline justify-between rounded-2xl border border-stone-300 bg-white px-4 py-2">

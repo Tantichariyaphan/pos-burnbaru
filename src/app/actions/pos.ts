@@ -31,6 +31,20 @@ export async function getShiftSummary(shiftId: string): Promise<ActionResult<Shi
   return { ok: true, data: data as ShiftSummary };
 }
 
+export interface ShiftMovement { id: string; direction: "in" | "out"; channel: "cash" | "transfer"; amount_satang: number; category: string; reverses_id: string | null }
+
+/** รายการเงินเข้า-ออกที่บันทึกไว้ในกะนี้ — แคชเชียร์ดูได้ (เป็นรายการที่ตัวเองบันทึก) แม้ยอดสรุปเงินสดถูกซ่อนตอนนับเงินแบบปิดตา */
+export async function getShiftMovements(shiftId: string): Promise<ActionResult<ShiftMovement[]>> {
+  const a = await authorize("pos");
+  if ("error" in a) return failText(a.error);
+  if (!uuid.safeParse(shiftId).success) return failText("ข้อมูลไม่ถูกต้อง");
+  const supabase = await db();
+  const { data, error } = await supabase.from("cash_movements")
+    .select("id,direction,channel,amount_satang,category,reverses_id").eq("shift_id", shiftId).order("created_at");
+  if (error) return fail(error.message);
+  return { ok: true, data: (data as ShiftMovement[]) ?? [] };
+}
+
 export async function closeShift(input: { shiftId: string; countedCashSatang: number; note?: string }): Promise<ActionResult<ShiftSummary>> {
   const a = await authorize("pos");
   if ("error" in a) return failText(a.error);
