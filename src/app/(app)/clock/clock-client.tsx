@@ -17,6 +17,8 @@ export function ClockClient() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [cameraTry, setCameraTry] = useState(0);
   const [doneKind, setDoneKind] = useState<"in" | "out">("in");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -50,20 +52,47 @@ export function ClockClient() {
     } catch { setError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่"); } finally { setBusy(false); }
   };
 
-  const openCamera = async () => {
-    setError(null); setCameraError(null); setStep("camera");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
-      streamRef.current = stream;
-      if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play().catch(() => undefined); }
-    } catch {
-      setCameraError("เปิดกล้องไม่ได้ — อนุญาตการใช้กล้องให้เบราว์เซอร์แล้วลองใหม่ (ต้องถ่ายรูปจึงจะบันทึกเวลาได้)");
-    }
+  const openCamera = () => {
+    setError(null); setCameraError(null); setCameraReady(false); setStep("camera"); setCameraTry((n) => n + 1);
   };
+
+  // เปิดกล้องหลังจากหน้าจอ <video> แสดงแล้วเท่านั้น (ไม่งั้นไม่มีที่ให้ต่อภาพ) และบอกสาเหตุที่เปิดไม่ได้ให้ชัด
+  useEffect(() => {
+    if (step !== "camera") return;
+    let alive = true;
+    (async () => {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        return setCameraError("เบราว์เซอร์นี้เปิดกล้องไม่ได้ — ต้องเปิดผ่านลิงก์ https:// ของแอป (ไม่ใช่ลิงก์ในแอปอื่น เช่น LINE) แล้วลองใหม่");
+      }
+      try {
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+        } catch (e) {
+          if ((e as DOMException).name === "NotFoundError" || (e as DOMException).name === "OverconstrainedError") {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });   // ไม่มีกล้องหน้า → กล้องไหนก็ได้
+          } else throw e;
+        }
+        if (!alive) { stream.getTracks().forEach((t) => t.stop()); return; }
+        streamRef.current = stream;
+        const v = videoRef.current;
+        if (v) { v.srcObject = stream; await v.play().catch(() => undefined); }
+      } catch (e) {
+        const name = (e as DOMException)?.name;
+        setCameraError(
+          name === "NotAllowedError" || name === "SecurityError"
+            ? "ยังไม่ได้อนุญาตกล้อง — iPad: ตั้งค่า > Safari (หรือ Chrome) > กล้อง > อนุญาต แล้วโหลดหน้าใหม่"
+            : name === "NotFoundError" ? "ไม่พบกล้องในเครื่องนี้"
+            : name === "NotReadableError" ? "กล้องถูกใช้งานโดยแอปอื่นอยู่ — ปิดแอปนั้นแล้วลองใหม่"
+            : `เปิดกล้องไม่ได้ (${name ?? "ไม่ทราบสาเหตุ"})`);
+      }
+    })();
+    return () => { alive = false; stopCamera(); };
+  }, [step, cameraTry, stopCamera]);
 
   const capture = async () => {
     const v = videoRef.current;
-    if (!v || !v.videoWidth || busy) return;
+    if (!v || !v.videoWidth || !cameraReady || busy) return;
     const w = Math.min(480, v.videoWidth);
     const h = Math.round((v.videoHeight / v.videoWidth) * w);
     const canvas = document.createElement("canvas");
@@ -133,13 +162,13 @@ export function ClockClient() {
       {step === "camera" && (
         <div className="glass space-y-3 rounded-2xl p-4">
           {cameraError ? <Notice tone="error">{cameraError}</Notice> : (
-            <video ref={videoRef} playsInline muted autoPlay className="aspect-[4/3] w-full -scale-x-100 rounded-xl bg-stone-900 object-cover" />
+            <video ref={videoRef} playsInline muted autoPlay onLoadedMetadata={() => setCameraReady(true)} className="aspect-[4/3] w-full -scale-x-100 rounded-xl bg-stone-900 object-cover" />
           )}
           <div className="flex gap-2">
             <Button className="flex-1" disabled={busy} onClick={() => { stopCamera(); setStep("ready"); }}>กลับ</Button>
             {cameraError
               ? <Button variant="primary" className="flex-[2]" onClick={openCamera}>ลองเปิดกล้องอีกครั้ง</Button>
-              : <Button variant="primary" size="lg" className="flex-[2]" disabled={busy} onClick={capture}>{busy ? <Spinner /> : `ถ่ายและบันทึก${kind === "in" ? "เข้างาน" : "ออกงาน"}`}</Button>}
+              : <Button variant="primary" size="lg" className="flex-[2]" disabled={busy || !cameraReady} onClick={capture}>{busy ? <Spinner /> : `ถ่ายและบันทึก${kind === "in" ? "เข้างาน" : "ออกงาน"}`}</Button>}
           </div>
         </div>
       )}
