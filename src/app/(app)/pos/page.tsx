@@ -76,7 +76,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       discounts={(discounts.data as Discount[]) ?? []}
       customers={customers}
       membershipEnabled={membershipEnabled}
-      settings={st ?? { shop_name: "Grandfa Farm Cafe & Resort", receipt_footer: "", sales_enabled: false, inventory_enabled: false, customers_enabled: false }}
+      settings={st ?? { shop_name: "BurnBaru", receipt_footer: "", sales_enabled: false, inventory_enabled: false, customers_enabled: false }}
       initialOrders={orderList.map((o) => ({ ...o, queue: queues[o.id] ?? null }))}
       routes={routes}
       initialCakeLoad={cakeLoad}

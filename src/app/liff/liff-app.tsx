@@ -131,7 +131,6 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh bg-bb-cream text-bb-espresso">
       <header className="bg-bb-burgundy px-4 py-3 text-bb-butter">
         <div className="text-lg font-extrabold tracking-wide">BURN BARU CLUB</div>
-        <div className="text-xs opacity-80">Grandfa Farm Cafe</div>
       </header>
       {children}
     </div>

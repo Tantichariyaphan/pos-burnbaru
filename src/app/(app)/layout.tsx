@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { data } = await supabase.from("settings").select("shop_name").maybeSingle();
   const { data: br } = emp.branch_id ? await supabase.from("branches").select("name").eq("id", emp.branch_id).maybeSingle() : { data: null };
   return (
-    <AppShell employee={{ name: emp.name, role: emp.role }} branchName={(br as { name: string } | null)?.name ?? (emp.role === "owner" ? "ทุกสาขา" : null)} shopName={(data as { shop_name: string } | null)?.shop_name ?? "Grandfa Farm Cafe & Resort"}>
+    <AppShell employee={{ name: emp.name, role: emp.role }} branchName={(br as { name: string } | null)?.name ?? (emp.role === "owner" ? "ทุกสาขา" : null)} shopName={(data as { shop_name: string } | null)?.shop_name ?? "BurnBaru"}>
       {children}
     </AppShell>
   );
