@@ -29,6 +29,8 @@ echo "• run tests/branches.test.sql"
 "${PSQL[@]}" -f tests/branches.test.sql
 echo "• run tests/attendance.test.sql"
 "${PSQL[@]}" -f tests/attendance.test.sql
+echo "• run tests/finance.test.sql"
+"${PSQL[@]}" -f tests/finance.test.sql
 echo "• concurrency: สาขา (รหัสอนุมัติ/เลขที่ออเดอร์/ปิดกะ)"
 bash tests/branches_concurrency.sh "$URL"
 echo "• migration: อัปเกรด 0005→0006 ข้อมูลเดิมต้องไม่เปลี่ยน"

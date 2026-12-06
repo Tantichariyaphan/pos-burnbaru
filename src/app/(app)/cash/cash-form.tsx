@@ -3,10 +3,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { recordMovement } from "@/app/actions/cash";
 import { Button, Field, Notice, cn, inputCls, newKey } from "@/components/ui";
+import { EXPENSE_CATEGORIES } from "@/lib/finance";
 import { bahtToSatang, formatBaht } from "@/lib/money";
 
 const PRESETS = {
-  out: ["ซื้อวัตถุดิบ", "ค่าน้ำ-ค่าไฟ", "ค่าแรง", "ค่าขนส่ง", "อื่น ๆ"],
+  out: [...EXPENSE_CATEGORIES, "เงินลงทุน", "ฝากเข้าบัญชี", "เงินเจ้าของ"],
   in: ["เพิ่มเงินทอน", "รับเงินอื่น ๆ", "อื่น ๆ"],
 };
 
