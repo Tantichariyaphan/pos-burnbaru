@@ -66,6 +66,13 @@ export function EntryForm({ today, branches }: { today: string; branches: { id: 
         <Field label="วันที่"><input className={inputCls} type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         <Field label="จำนวนเงิน (บาท)"><input className={inputCls} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" /></Field>
         <Field label={def.needsNote ? "รายละเอียด" : "รายละเอียด (ไม่บังคับ)"}><input className={inputCls} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        {kind === "other_in" && (
+          <div className="flex flex-wrap gap-2 md:col-span-4">
+            {["ยอดขาย Grab", "ยอดขายออนไลน์/เดลิเวอรี", "ดอกเบี้ย"].map((p) => (
+              <button type="button" key={p} onClick={() => setNote(p)} className={cn("min-h-11 rounded-full border px-3 text-sm", note === p ? "border-matcha-700 bg-matcha-50" : "border-stone-300 bg-white/80")}>{p}</button>
+            ))}
+          </div>
+        )}
         {branches.length > 1 && (
           <Field label="สาขา">
             <select className={inputCls} value={branchId} onChange={(e) => setBranchId(e.target.value)}>

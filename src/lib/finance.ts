@@ -37,3 +37,16 @@ export interface FinanceEntry {
 export function monthStart(m: string | undefined): string | null {
   return m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? `${m}-01` : null;
 }
+
+export interface DailyRow { date: string; net_sales_satang: number; cash_sales_satang: number; transfer_sales_satang: number; expense_satang: number; capital_satang: number }
+
+/** "2026-12" → "2026-11" */
+export function prevMonth(m: string): string {
+  const [y, mo] = m.split("-").map(Number);
+  return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
+}
+
+/** ยอดขายสุทธิ (หลังส่วนลดและคืนเงิน) จากสรุปเดือน */
+export function netSales(s: FinanceSummary): number {
+  return s.sales.gross_satang - s.sales.discounts_satang - s.sales.cash_refunds_satang - s.sales.transfer_refunds_satang;
+}

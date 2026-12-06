@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { bangkokToday, formatDate } from "@/lib/time";
 import { formatBaht } from "@/lib/money";
 import { friendlyError } from "@/lib/errors";
-import { KIND_LABEL, monthStart, type FinanceEntry, type FinanceSummary } from "@/lib/finance";
+import { KIND_LABEL, monthStart, netSales, prevMonth, type DailyRow, type FinanceEntry, type FinanceSummary } from "@/lib/finance";
 import { PageBody, PageHeader } from "@/components/date-filter";
 import { Notice, inputCls } from "@/components/ui";
 import { BalanceCheckForm, EntryForm, ReverseButton } from "./finance-forms";
@@ -40,8 +40,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const { data: br } = await supabase.from("branches").select("id,name").order("created_at");
   const branches = (br as { id: string; name: string }[] | null) ?? [];
   const branch = branches.some((b) => b.id === sp.branch) ? sp.branch : undefined;
-  const { data, error } = await supabase.rpc("finance_summary", { p_month: `${monthParam}-01`, p_branch: branch ?? null });
+  const [{ data, error }, { data: pv }, { data: dl }] = await Promise.all([
+    supabase.rpc("finance_summary", { p_month: `${monthParam}-01`, p_branch: branch ?? null }),
+    supabase.rpc("finance_summary", { p_month: `${prevMonth(monthParam)}-01`, p_branch: branch ?? null }),
+    supabase.rpc("finance_daily", { p_month: `${monthParam}-01`, p_branch: branch ?? null }),
+  ]);
   const s = data as FinanceSummary | null;
+  const prev = pv as FinanceSummary | null;
+  const daily = ((dl as DailyRow[] | null) ?? []).filter((x) => x.net_sales_satang !== 0 || x.expense_satang !== 0 || x.capital_satang !== 0);
   const { data: ent } = await supabase.from("finance_entries")
     .select("id,branch_id,entry_date,direction,kind,category,amount_satang,note,reverses_id,created_at")
     .gte("entry_date", `${monthParam}-01`).lte("entry_date", s?.to ?? `${monthParam}-31`)
@@ -53,6 +59,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const refunds = s ? s.sales.cash_refunds_satang + s.sales.transfer_refunds_satang : 0;
   const net = s ? s.sales.gross_satang - s.sales.discounts_satang - refunds : 0;
   const profit = s ? net - s.other.expense_total_satang : 0;
+  const prevNet = prev ? netSales(prev) : null;
+  const prevExp = prev ? prev.other.expense_total_satang : null;
+  const prevProfit = prevNet !== null && prevExp !== null ? prevNet - prevExp : null;
+  const delta = (cur: number, old: number | null) => old === null || old === 0 ? undefined : `${cur >= old ? "▲" : "▼"} ${Math.abs(Math.round(((cur - old) / Math.abs(old)) * 100))}% จากเดือนก่อน`;
   const pct = s && net > 0 ? Math.round((profit / net) * 100) : null;
 
   return (
@@ -69,6 +79,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           </label>
         )}
         <button className="min-h-11 rounded-xl bg-matcha-700 px-4 text-white" type="submit">ดู</button>
+        <a className="inline-flex min-h-11 items-center rounded-xl border border-stone-300 bg-white/80 px-4" href={`/finance/export?month=${monthParam}${branch ? `&branch=${branch}` : ""}`}>ดาวน์โหลด CSV</a>
       </form>
       {error && <Notice tone="error">{friendlyError(error.message)}</Notice>}
       {s && (
@@ -80,9 +91,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             </Notice>
           )}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Card label="ยอดขายสุทธิ" value={b(net)} hint={`${s.sales.order_count} ออเดอร์`} />
-            <Card label="ค่าใช้จ่าย" value={b(s.other.expense_total_satang)} />
-            <Card label="กำไร" value={b(profit)} tone={profit < 0 ? "bad" : "good"} hint={pct === null ? undefined : `${pct}%`} />
+            <Card label="ยอดขายสุทธิ" value={b(net)} hint={[`${s.sales.order_count} ออเดอร์`, delta(net, prevNet)].filter(Boolean).join(" · ")} />
+            <Card label="ค่าใช้จ่าย" value={b(s.other.expense_total_satang)} hint={delta(s.other.expense_total_satang, prevExp)} />
+            <Card label="กำไร" value={b(profit)} tone={profit < 0 ? "bad" : "good"} hint={[pct === null ? null : `${pct}%`, delta(profit, prevProfit)].filter(Boolean).join(" · ")} />
             <Card label="เงินลงทุน (ไม่รวมในกำไร)" value={b(s.other.capital_satang)} />
           </div>
           <div className="grid gap-3 md:grid-cols-2">
@@ -108,6 +119,26 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             ) : <Notice tone="info">เลือก “ทุกสาขา” เพื่อดูยอดบัญชี</Notice>}
           </div>
         </>
+      )}
+
+      {daily.length > 0 && (
+        <section className="glass overflow-x-auto rounded-2xl p-2">
+          <h2 className="px-2 pt-1 font-semibold">รายวัน</h2>
+          <table className="w-full min-w-[520px] text-left text-sm">
+            <thead className="text-xs text-stone-500"><tr><th className="px-2 py-1.5">วันที่</th><th className="px-2 text-right">ยอดขายสุทธิ</th><th className="px-2 text-right">ค่าใช้จ่าย</th><th className="px-2 text-right">เงินลงทุน</th><th className="px-2 text-right">ขายหลังหักค่าใช้จ่าย</th></tr></thead>
+            <tbody className="divide-y divide-stone-200/70">
+              {daily.map((x) => (
+                <tr key={x.date}>
+                  <td className="px-2 py-2">{formatDate(x.date)}</td>
+                  <td className="tnum px-2 text-right">{b(x.net_sales_satang)}</td>
+                  <td className="tnum px-2 text-right">{b(x.expense_satang)}</td>
+                  <td className="tnum px-2 text-right">{b(x.capital_satang)}</td>
+                  <td className={`tnum px-2 text-right ${x.net_sales_satang - x.expense_satang < 0 ? "text-refund" : ""}`}>{b(x.net_sales_satang - x.expense_satang)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       )}
 
       <h2 className="mt-2 font-semibold">ตรวจยอดบัญชีกับแอปธนาคาร</h2>

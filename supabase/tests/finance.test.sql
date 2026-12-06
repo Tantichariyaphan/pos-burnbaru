@@ -123,3 +123,20 @@ begin
   perform t.login('cashier'); perform public.close_shift(shA, (public.compute_shift_summary(shA)->>'expected_cash_satang')::integer); perform t.logout();
   perform t.login('cashB');   perform public.close_shift(shB, (public.compute_shift_summary(shB)->>'expected_cash_satang')::integer); perform t.logout();
 end $$;
+
+-- F7. รายงานรายวัน: ผลรวมต้องเท่ากับ finance_summary ของเดือนเดียวกัน
+select t.fails('ผู้จัดการดูรายงานรายวันไม่ได้', 'mgrB', $q$select public.finance_daily(public.bkk_today(), null)$q$, 'FORBIDDEN');
+do $$
+declare s jsonb; d jsonb;
+begin
+  perform t.login('owner');
+  s := public.finance_summary(public.bkk_today(), null);
+  d := public.finance_daily(public.bkk_today(), null);
+  perform t.n('จำนวนวันในเดือน', jsonb_array_length(d), extract(day from (s->>'to')::date)::int);
+  perform t.n('ค่าใช้จ่ายรายวันรวม = สรุปเดือน', (select sum((x->>'expense_satang')::bigint) from jsonb_array_elements(d) x), (s#>>'{other,expense_total_satang}')::bigint);
+  perform t.n('เงินลงทุนรายวันรวม = สรุปเดือน', (select sum((x->>'capital_satang')::bigint) from jsonb_array_elements(d) x), (s#>>'{other,capital_satang}')::bigint);
+  perform t.n('ยอดขายสุทธิรายวันรวม = สรุปเดือน',
+    (select sum((x->>'net_sales_satang')::bigint) from jsonb_array_elements(d) x),
+    (s#>>'{sales,gross_satang}')::bigint - (s#>>'{sales,discounts_satang}')::bigint - (s#>>'{sales,cash_refunds_satang}')::bigint - (s#>>'{sales,transfer_refunds_satang}')::bigint);
+  perform t.logout();
+end $$;
