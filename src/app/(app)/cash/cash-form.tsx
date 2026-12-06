@@ -13,7 +13,9 @@ const PRESETS = {
 
 export interface OpenShiftRef { id: string; branch_id: string }
 
-export function CashForm({ shifts, branches }: { shifts: OpenShiftRef[]; branches: { id: string; name: string }[] | null }) {
+export interface RecentMovement { shift_id: string | null; direction: "in" | "out"; channel: "cash" | "transfer"; amount_satang: number; category: string; created_at: string }
+
+export function CashForm({ shifts, branches, recent }: { shifts: OpenShiftRef[]; branches: { id: string; name: string }[] | null; recent: RecentMovement[] }) {
   const [branchId, setBranchId] = useState("");
   // เจ้าของเห็นหลายสาขา: ผูกรายการกับกะที่เปิดอยู่ "ของสาขาที่เลือก" เท่านั้น (ห้ามเดาจากกะแรกที่เจอ) / พนักงานสาขา = กะของสาขาตัวเอง
   const shiftId = branches ? shifts.find((s) => s.branch_id === branchId)?.id ?? null : shifts[0]?.id ?? null;
@@ -25,13 +27,17 @@ export function CashForm({ shifts, branches }: { shifts: OpenShiftRef[]; branche
   const [note, setNote] = useState("");
   const [key, setKey] = useState(() => newKey());
   const [busy, setBusy] = useState(false);
+  const [dupOk, setDupOk] = useState(false);
   const [msg, setMsg] = useState<{ tone: "error" | "success"; text: string } | null>(null);
 
   const satang = bahtToSatang(amount);
   const needsShift = channel === "cash" && !shiftId;
   // เจ้าของไม่ผูกสาขา: รายการที่ไม่ผูกกะ (เช่น โอนเงิน) ต้องเลือกสาขา
   const needsBranch = !!branches && !branchId;
-  const valid = satang !== null && satang > 0 && category.trim().length > 0 && !needsShift && !needsBranch;
+  // กันกดซ้ำ: มีรายการเหมือนกันทุกอย่างใน 10 นาทีที่ผ่านมา → ต้องยืนยันก่อนว่าเป็นรายการใหม่จริง
+  const duplicate = satang !== null && recent.some((m) => m.direction === direction && m.channel === channel && m.amount_satang === satang
+    && m.category === category.trim() && (channel === "transfer" || !shiftId || m.shift_id === shiftId) && Date.now() - new Date(m.created_at).getTime() <= 10 * 60_000);
+  const valid = (!duplicate || dupOk) && satang !== null && satang > 0 && category.trim().length > 0 && !needsShift && !needsBranch;
 
   const seg = (on: boolean) => cn("min-h-12 flex-1 rounded-xl border text-base font-medium", on ? "border-matcha-700 bg-matcha-700 text-white" : "border-stone-300 bg-white/80 active:bg-stone-100");
 
@@ -42,7 +48,7 @@ export function CashForm({ shifts, branches }: { shifts: OpenShiftRef[]; branche
       const r = await recordMovement({ idempotencyKey: key, direction, channel, amountSatang: satang, category: category.trim(), note: note.trim() || undefined, shiftId, branchId: branches ? branchId || null : null });
       if (!r.ok) return setMsg({ tone: "error", text: r.error });
       setMsg({ tone: "success", text: `บันทึกแล้ว: ${direction === "in" ? "เงินเข้า" : "เงินออก"} ${formatBaht(satang)} (${channel === "cash" ? "เงินสด" : "โอนเงิน"})` });
-      setAmount(""); setCategory(""); setNote(""); setKey(newKey());
+      setAmount(""); setCategory(""); setNote(""); setKey(newKey()); setDupOk(false);
       router.refresh();
     } catch {
       setMsg({ tone: "error", text: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กดบันทึกอีกครั้งได้ (ระบบไม่บันทึกซ้ำ)" });
@@ -99,6 +105,12 @@ export function CashForm({ shifts, branches }: { shifts: OpenShiftRef[]; branche
           </Field>
         </div>
       </div>
+      {duplicate && (
+        <Notice tone="warn">
+          เพิ่งมีรายการเหมือนกันนี้ภายใน 10 นาที — กันกดซ้ำ
+          <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={dupOk} onChange={(e) => setDupOk(e.target.checked)} />เป็นรายการใหม่จริง (จ่ายอีกครั้ง)</label>
+        </Notice>
+      )}
       {needsShift && <Notice tone="warn">{branches && !branchId ? "เลือกสาขาก่อน" : "สาขานี้ยังไม่เปิดกะ — รายการเงินสดต้องเปิดกะก่อน (เปิดกะที่หน้า POS)"}</Notice>}
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       <Button type="submit" variant="primary" size="lg" disabled={!valid || busy} className="w-full md:w-auto">

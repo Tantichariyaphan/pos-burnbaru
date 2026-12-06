@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { reviewShiftVariance } from "@/app/actions/branches";
 import { Badge, Button, Notice, inputCls } from "@/components/ui";
@@ -8,7 +8,7 @@ import { formatDateTime } from "@/lib/time";
 
 export interface PendingReview { shift_id: string; branch_id: string; variance_satang: number; created_at: string; closed_by: string | null; closed_by_id?: string | null }
 
-export function ReviewList({ items, isOwner }: { items: (PendingReview & { branch_name: string })[]; meId: string; isOwner: boolean }) {
+export function ReviewList({ items, isOwner }: { items: (PendingReview & { branch_name: string; detail?: ReactNode })[]; meId: string; isOwner: boolean }) {
   const router = useRouter();
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -35,6 +35,7 @@ export function ReviewList({ items, isOwner }: { items: (PendingReview & { branc
               <span className="text-sm text-stone-600">ปิดกะโดย {x.closed_by ?? "-"} · {formatDateTime(x.created_at)}</span>
               <Badge tone="unpaid">{x.variance_satang > 0 ? "เงินเกิน " : "เงินขาด "}{formatBaht(Math.abs(x.variance_satang))}</Badge>
             </div>
+            {x.detail}
             <div className="flex flex-wrap gap-2">
               <input className={inputCls + " min-w-0 flex-1"} placeholder="ผลการตรวจสอบ/เหตุผล (จำเป็น) เช่น นับซ้ำแล้ว ทอนผิด 20 บาท" maxLength={500}
                 value={notes[x.shift_id] ?? ""} onChange={(e) => setNotes({ ...notes, [x.shift_id]: e.target.value })} />

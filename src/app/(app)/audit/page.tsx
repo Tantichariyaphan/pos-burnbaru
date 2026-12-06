@@ -7,6 +7,8 @@ import { DateFilter, PageBody, PageHeader } from "@/components/date-filter";
 import { Badge, Notice } from "@/components/ui";
 import type { Branch, Discount } from "@/types/db";
 import { ApprovalIssuer } from "./approval-issuer";
+import { ShiftLedger } from "@/components/shift-ledger";
+import { loadShiftDetails } from "@/lib/shift-detail";
 import { ReviewList, type PendingReview } from "./review-list";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +38,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const branch = me.role === "owner" && branches.some((b) => b.id === sp.branch) ? sp.branch : undefined;
   const { data, error } = await supabase.rpc("anomaly_report", { p_from: from, p_to: to, p_branch: branch ?? null });
   const r = data as Anomaly | null;
+  const details = await loadShiftDetails(supabase, (r?.pending_reviews ?? []).map((x) => x.shift_id));
   const nameOf = (id: string | null) => branches.find((b) => b.id === id)?.name ?? "-";
   const b = formatBaht;
 
@@ -46,7 +49,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
 
       <section className="space-y-2">
         <h2 className="font-semibold">รอตรวจสอบผลต่างเงินสด {r && r.pending_reviews.length > 0 && <Badge tone="unpaid">{r.pending_reviews.length}</Badge>}</h2>
-        <ReviewList items={(r?.pending_reviews ?? []).map((x) => ({ ...x, branch_name: nameOf(x.branch_id) }))} meId={me.id} isOwner={me.role === "owner"} />
+        <ReviewList items={(r?.pending_reviews ?? []).map((x) => { const d = details.find((y) => y.id === x.shift_id); return { ...x, branch_name: nameOf(x.branch_id), detail: d ? <ShiftLedger d={d} /> : undefined }; })} meId={me.id} isOwner={me.role === "owner"} />
       </section>
 
       <section className="space-y-2">

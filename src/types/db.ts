@@ -17,7 +17,7 @@ export interface Discount { id: string; name: string; kind: DiscountKind; value:
 export interface Customer { id: string; name: string; phone: string | null; note: string | null; active: boolean }
 export interface Settings {
   shop_name: string; receipt_footer: string; sales_enabled: boolean; inventory_enabled: boolean; customers_enabled: boolean;
-  variance_tolerance_satang?: number; manager_refund_limit_satang?: number | null; require_clock_in?: boolean;
+  variance_tolerance_satang?: number; manager_refund_limit_satang?: number | null; require_clock_in?: boolean; promptpay_id?: string | null;
 }
 export interface Shift {
   id: string; register_id: string; opened_by: string; opened_at: string; opening_cash_satang: number;

@@ -207,7 +207,7 @@ export function PosClient(props: PosProps) {
           open={checkoutOpen} onClose={() => setCheckoutOpen(false)}
           shiftId={shift.id} cart={cart} totals={totals} discount={discount} orders={orders} role={employee.role}
           customers={settings.customers_enabled ? props.customers : null}
-          membershipEnabled={props.membershipEnabled}
+          membershipEnabled={props.membershipEnabled} promptpayId={settings.promptpay_id ?? null}
           onPaid={() => { clearOrder(); void refreshOrders(); }}
         />
       )}

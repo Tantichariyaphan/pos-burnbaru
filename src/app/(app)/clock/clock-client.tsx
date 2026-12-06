@@ -5,181 +5,220 @@ import { Button, Field, Notice, Spinner, inputCls } from "@/components/ui";
 import { formatDuration, type MyAttendance } from "@/lib/attendance";
 import { formatDate, formatTime } from "@/lib/time";
 
-type Step = "login" | "ready" | "camera" | "done";
+type Cam = "starting" | "live" | "failed";
+const PHOTO_W = 480;
 
-/** ลงเวลา: ใช้อีเมล+รหัสผ่านของตัวเอง (ไม่กระทบการล็อกอินของเครื่อง POS) → เลือกเข้า/ออก → ถ่ายรูป → บันทึก */
+function frameToJpeg(src: CanvasImageSource, sw: number, sh: number): string | null {
+  if (!sw || !sh) return null;
+  const w = Math.min(PHOTO_W, sw);
+  const canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = Math.round((sh / sw) * w);
+  canvas.getContext("2d")?.drawImage(src, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.7);
+}
+
+async function fileToJpeg(file: File): Promise<string | null> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return frameToJpeg(img, img.naturalWidth, img.naturalHeight);
+  } catch { return null; } finally { URL.revokeObjectURL(url); }
+}
+
+/**
+ * ลงเวลาหน้าเดียว: กรอกอีเมล/รหัสผ่านของตัวเอง → กด "เข้างาน" หรือ "ออกงาน" → ถ่ายรูปอัตโนมัติจากกล้องที่เปิดอยู่ → บันทึก
+ * กล้องในเบราว์เซอร์เปิดไม่ได้ → ใช้กล้องของเครื่อง (ปุ่มถ่ายรูป) แทนได้
+ */
 export function ClockClient() {
-  const [step, setStep] = useState<Step>("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [kind, setKind] = useState<"in" | "out">("in");
-  const [info, setInfo] = useState<MyAttendance | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [cameraReady, setCameraReady] = useState(false);
-  const [cameraTry, setCameraTry] = useState(0);
-  const [doneKind, setDoneKind] = useState<"in" | "out">("in");
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const [cam, setCam] = useState<Cam>("starting");
+  const [camMsg, setCamMsg] = useState<string | null>(null);
+  const [camTry, setCamTry] = useState(0);
+  const [shot, setShot] = useState<string | null>(null);       // รูปจากกล้องเครื่อง (ทางสำรอง)
+  const [busy, setBusy] = useState<"in" | "out" | "view" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<{ kind: "in" | "out"; info: MyAttendance; at: string } | null>(null);
+  const [view, setView] = useState<MyAttendance | null>(null);
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
   }, []);
-  useEffect(() => stopCamera, [stopCamera]);
 
-  const reset = useCallback(() => {
-    stopCamera();
-    setStep("login"); setPassword(""); setEmail(""); setInfo(null); setError(null); setCameraError(null);
-  }, [stopCamera]);
-
-  // ลงเวลาสำเร็จแล้วล้างฟอร์มเอง (ไม่ทิ้งรหัสผ่านค้างหน้าจอ)
   useEffect(() => {
-    if (step !== "done") return;
-    const t = setTimeout(reset, 6000);
-    return () => clearTimeout(t);
-  }, [step, reset]);
-
-  const login = async () => {
-    setBusy(true); setError(null);
-    try {
-      const r = await clockLookup({ email, password });
-      if (!r.ok) return setError(r.error);
-      setInfo(r.data!);
-      setKind(r.data!.status === "in" ? "out" : "in");
-      setStep("ready");
-    } catch { setError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่"); } finally { setBusy(false); }
-  };
-
-  const openCamera = () => {
-    setError(null); setCameraError(null); setCameraReady(false); setStep("camera"); setCameraTry((n) => n + 1);
-  };
-
-  // เปิดกล้องหลังจากหน้าจอ <video> แสดงแล้วเท่านั้น (ไม่งั้นไม่มีที่ให้ต่อภาพ) และบอกสาเหตุที่เปิดไม่ได้ให้ชัด
-  useEffect(() => {
-    if (step !== "camera") return;
     let alive = true;
+    setCam("starting"); setCamMsg(null);
     (async () => {
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-        return setCameraError("เบราว์เซอร์นี้เปิดกล้องไม่ได้ — ต้องเปิดผ่านลิงก์ https:// ของแอป (ไม่ใช่ลิงก์ในแอปอื่น เช่น LINE) แล้วลองใหม่");
+        setCam("failed"); setCamMsg("เบราว์เซอร์นี้เปิดกล้องตรง ๆ ไม่ได้ — กดปุ่ม “ถ่ายรูปด้วยกล้องเครื่อง” แทน");
+        return;
       }
       try {
         let stream: MediaStream;
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
         } catch (e) {
-          if ((e as DOMException).name === "NotFoundError" || (e as DOMException).name === "OverconstrainedError") {
-            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });   // ไม่มีกล้องหน้า → กล้องไหนก็ได้
-          } else throw e;
+          const n = (e as DOMException).name;
+          if (n === "NotFoundError" || n === "OverconstrainedError") stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          else throw e;
         }
         if (!alive) { stream.getTracks().forEach((t) => t.stop()); return; }
         streamRef.current = stream;
         const v = videoRef.current;
         if (v) { v.srcObject = stream; await v.play().catch(() => undefined); }
+        setCam("live");
       } catch (e) {
-        const name = (e as DOMException)?.name;
-        setCameraError(
-          name === "NotAllowedError" || name === "SecurityError"
-            ? "ยังไม่ได้อนุญาตกล้อง — iPad: ตั้งค่า > Safari (หรือ Chrome) > กล้อง > อนุญาต แล้วโหลดหน้าใหม่"
-            : name === "NotFoundError" ? "ไม่พบกล้องในเครื่องนี้"
-            : name === "NotReadableError" ? "กล้องถูกใช้งานโดยแอปอื่นอยู่ — ปิดแอปนั้นแล้วลองใหม่"
-            : `เปิดกล้องไม่ได้ (${name ?? "ไม่ทราบสาเหตุ"})`);
+        if (!alive) return;
+        const n = (e as DOMException)?.name;
+        setCam("failed");
+        setCamMsg(n === "NotAllowedError" || n === "SecurityError" ? "ยังไม่ได้อนุญาตกล้อง — ตั้งค่า > Safari > กล้อง > อนุญาต แล้วกด “เปิดกล้องอีกครั้ง” (หรือใช้ปุ่มถ่ายรูปด้วยกล้องเครื่อง)"
+          : n === "NotFoundError" ? "ไม่พบกล้องในเครื่องนี้ — ใช้ปุ่มถ่ายรูปด้วยกล้องเครื่อง"
+          : n === "NotReadableError" ? "กล้องถูกใช้โดยแอปอื่นอยู่ — ปิดแอปนั้นแล้วกด “เปิดกล้องอีกครั้ง”"
+          : `เปิดกล้องไม่ได้ (${n ?? "ไม่ทราบสาเหตุ"}) — ใช้ปุ่มถ่ายรูปด้วยกล้องเครื่อง`);
       }
     })();
     return () => { alive = false; stopCamera(); };
-  }, [step, cameraTry, stopCamera]);
+  }, [camTry, stopCamera]);
 
-  const capture = async () => {
-    const v = videoRef.current;
-    if (!v || !v.videoWidth || !cameraReady || busy) return;
-    const w = Math.min(480, v.videoWidth);
-    const h = Math.round((v.videoHeight / v.videoWidth) * w);
-    const canvas = document.createElement("canvas");
-    canvas.width = w; canvas.height = h;
-    canvas.getContext("2d")?.drawImage(v, 0, 0, w, h);
-    const photo = canvas.toDataURL("image/jpeg", 0.7);
-    setBusy(true); setError(null);
-    try {
-      const r = await clockPunch({ email, password, kind, photo });
-      if (!r.ok) { setError(r.error); setStep("ready"); stopCamera(); return; }
-      stopCamera();
-      setInfo(r.data!); setDoneKind(kind); setPassword(""); setStep("done");
-    } catch { setError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่"); setStep("ready"); stopCamera(); } finally { setBusy(false); }
+  const clearForm = useCallback(() => {
+    if (emailRef.current) emailRef.current.value = "";
+    if (passRef.current) passRef.current.value = "";
+    setShot(null); setError(null); setView(null);
+  }, []);
+
+  // สำเร็จแล้วล้างรหัสผ่านทันที และล้างหน้าจอเองหลังจากนั้นสักพัก
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => { setDone(null); clearForm(); }, 10_000);
+    return () => clearTimeout(t);
+  }, [done, clearForm]);
+
+  const creds = () => {
+    const email = emailRef.current?.value.trim() ?? "";
+    const password = passRef.current?.value ?? "";
+    if (!email || !password) { setError("กรอกอีเมลและรหัสผ่านก่อน"); return null; }
+    return { email, password };
   };
 
-  const today = info?.sessions.find((s) => new Date(s.in).toDateString() === new Date().toDateString());
+  const takePhoto = (): string | null => {
+    if (shot) return shot;
+    const v = videoRef.current;
+    if (cam === "live" && v && v.videoWidth) return frameToJpeg(v, v.videoWidth, v.videoHeight);
+    return null;
+  };
+
+  const punch = async (kind: "in" | "out") => {
+    if (busy) return;
+    setError(null);
+    const c = creds();
+    if (!c) return;
+    const photo = takePhoto();
+    if (!photo) { setError(cam === "live" ? "กล้องยังไม่พร้อม รอสักครู่แล้วกดอีกครั้ง" : "ยังไม่มีรูป — กด “ถ่ายรูปด้วยกล้องเครื่อง” ก่อน"); return; }
+    setBusy(kind);
+    try {
+      const r = await clockPunch({ ...c, kind, photo });
+      if (!r.ok) return setError(r.error);
+      if (passRef.current) passRef.current.value = "";
+      setDone({ kind, info: r.data!, at: new Date().toISOString() });
+    } catch { setError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณากดอีกครั้ง"); } finally { setBusy(null); }
+  };
+
+  const lookup = async () => {
+    if (busy) return;
+    setError(null);
+    const c = creds();
+    if (!c) return;
+    setBusy("view");
+    try {
+      const r = await clockLookup(c);
+      if (!r.ok) return setError(r.error);
+      setView(r.data!);
+    } catch { setError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณากดอีกครั้ง"); } finally { setBusy(null); }
+  };
+
+  const onFile = async (f: File | undefined) => {
+    if (!f) return;
+    const j = await fileToJpeg(f);
+    if (!j) return setError("อ่านรูปไม่ได้ ลองถ่ายใหม่");
+    setError(null); setShot(j);
+  };
+
+  const sessionsOf = (i: MyAttendance) => (
+    <div className="glass rounded-2xl p-4">
+      <div className="mb-2 flex items-baseline justify-between"><b>เดือนนี้</b><span className="tnum text-sm text-stone-600">รวม {formatDuration(i.total_seconds)}</span></div>
+      {i.sessions.length === 0 ? <p className="text-sm text-stone-500">ยังไม่มีข้อมูล</p> : (
+        <ul className="divide-y divide-stone-200/70 text-sm">
+          {i.sessions.map((s) => (
+            <li key={s.in} className="flex justify-between py-1.5">
+              <span>{formatDate(new Date(s.in).toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }))}</span>
+              <span className="tnum">{formatTime(s.in)} – {s.out ? formatTime(s.out) : "กำลังทำงาน"}{s.seconds !== null && ` · ${formatDuration(s.seconds)}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+
+  if (done) {
+    return (
+      <div className="mx-auto max-w-lg space-y-4">
+        <div className="glass space-y-2 rounded-2xl p-6 text-center">
+          <div className="text-4xl">✅</div>
+          <div className="text-lg font-semibold">{done.kind === "in" ? "บันทึกเข้างานแล้ว" : "บันทึกออกงานแล้ว"}</div>
+          <div className="text-stone-600">{done.info.name} · {formatTime(done.at)}</div>
+          <Button className="mt-2 w-full" onClick={() => { setDone(null); clearForm(); }}>เสร็จสิ้น</Button>
+        </div>
+        {sessionsOf(done.info)}
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-lg space-y-4">
       {error && <Notice tone="error">{error}</Notice>}
+      <div className="glass space-y-3 rounded-2xl p-4">
+        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-stone-900">
+          {/* วิดีโออยู่ใน DOM และแสดงตลอด (iOS ไม่เล่นวิดีโอที่ซ่อนอยู่) ส่วนอื่นวางทับด้านบน */}
+          <video ref={videoRef} playsInline muted autoPlay className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
+          {cam === "starting" && !shot && <div className="absolute inset-0 flex items-center justify-center bg-stone-100 text-stone-500"><Spinner /></div>}
+          {cam === "failed" && !shot && <div className="absolute inset-0 flex items-center justify-center bg-stone-100 p-4 text-center text-sm text-stone-600">{camMsg}</div>}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {shot && <img src={shot} alt="รูปที่ถ่าย" className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <label className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-xl border border-stone-300 bg-white/80 px-4 text-sm font-medium active:bg-stone-100">
+            {shot ? "ถ่ายรูปใหม่" : "ถ่ายรูปด้วยกล้องเครื่อง"}
+            <input type="file" accept="image/*" capture="user" className="sr-only" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
+          </label>
+          {shot && <Button className="flex-1" onClick={() => setShot(null)}>ใช้กล้องสด</Button>}
+          {cam === "failed" && !shot && <Button className="flex-1" onClick={() => setCamTry((n) => n + 1)}>เปิดกล้องอีกครั้ง</Button>}
+        </div>
+      </div>
 
-      {step === "login" && (
-        <form className="glass space-y-3 rounded-2xl p-4" onSubmit={(e) => { e.preventDefault(); void login(); }}>
-          <Field label="อีเมล"><input className={inputCls} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-          <Field label="รหัสผ่าน"><input className={inputCls} type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-          <Button variant="primary" size="lg" className="w-full" disabled={busy || !email.trim() || !password}>{busy ? <Spinner /> : "ถัดไป"}</Button>
-          <p className="text-xs text-stone-500">รูปถ่ายใช้ตรวจเวลาทำงานเท่านั้น เก็บ 7 วันแล้วลบอัตโนมัติ</p>
-        </form>
-      )}
+      <div className="glass space-y-3 rounded-2xl p-4">
+        <Field label="อีเมล"><input ref={emailRef} className={inputCls} type="email" name="clock-email" autoComplete="off" autoCapitalize="none" /></Field>
+        <Field label="รหัสผ่าน"><input ref={passRef} className={inputCls} type="password" name="clock-password" autoComplete="off" /></Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="primary" size="lg" disabled={!!busy} onClick={() => void punch("in")}>{busy === "in" ? <Spinner /> : "เข้างาน"}</Button>
+          <Button variant="primary" size="lg" disabled={!!busy} onClick={() => void punch("out")}>{busy === "out" ? <Spinner /> : "ออกงาน"}</Button>
+        </div>
+        <Button className="w-full" disabled={!!busy} onClick={() => void lookup()}>{busy === "view" ? <Spinner /> : "ดูเวลาทำงานของฉัน"}</Button>
+        <p className="text-xs text-stone-500">รูปถ่ายใช้ตรวจเวลาทำงานเท่านั้น เก็บ 7 วันแล้วลบอัตโนมัติ</p>
+      </div>
 
-      {step === "ready" && info && (
-        <div className="space-y-4">
+      {view && (
+        <>
           <div className="glass rounded-2xl p-4">
-            <div className="text-lg font-semibold">{info.name}</div>
-            <div className="text-sm text-stone-600">
-              {info.status === "in" && info.since ? `เข้างานตั้งแต่ ${formatTime(info.since)}` : today ? `วันนี้เข้า ${formatTime(today.in)}${today.out ? ` ออก ${formatTime(today.out)}` : ""}` : "วันนี้ยังไม่ได้เข้างาน"}
-            </div>
+            <div className="text-lg font-semibold">{view.name}</div>
+            <div className="text-sm text-stone-600">{view.status === "in" && view.since ? `เข้างานตั้งแต่ ${formatTime(view.since)}` : "ยังไม่ได้เข้างาน"}</div>
           </div>
-          {info.can_clock ? (
-            <>
-              <div className="grid grid-cols-2 gap-2">
-                {([["in", "เข้างาน"], ["out", "ออกงาน"]] as const).map(([k, label]) => (
-                  <button key={k} type="button" disabled={(k === "in") === (info.status === "in")} onClick={() => setKind(k)}
-                    className={`min-h-16 rounded-2xl border text-xl font-semibold disabled:opacity-40 ${kind === k ? "border-matcha-700 bg-matcha-700 text-white" : "border-stone-300 bg-white/80"}`}>{label}</button>
-                ))}
-              </div>
-              <Button variant="primary" size="lg" className="w-full" onClick={openCamera}>ถ่ายรูปและบันทึก</Button>
-            </>
-          ) : <Notice tone="warn">บัญชีนี้ไม่ต้องลงเวลา</Notice>}
-          <div className="glass rounded-2xl p-4">
-            <div className="mb-2 flex items-baseline justify-between"><b>เดือนนี้</b><span className="tnum text-sm text-stone-600">รวม {formatDuration(info.total_seconds)}</span></div>
-            {info.sessions.length === 0 ? <p className="text-sm text-stone-500">ยังไม่มีข้อมูล</p> : (
-              <ul className="divide-y divide-stone-200/70 text-sm">
-                {info.sessions.map((s) => (
-                  <li key={s.in} className="flex justify-between py-1.5">
-                    <span>{formatDate(new Date(s.in).toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }))}</span>
-                    <span className="tnum">{formatTime(s.in)} – {s.out ? formatTime(s.out) : "กำลังทำงาน"}{s.seconds !== null && ` · ${formatDuration(s.seconds)}`}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <Button className="w-full" onClick={reset}>ยกเลิก</Button>
-        </div>
-      )}
-
-      {step === "camera" && (
-        <div className="glass space-y-3 rounded-2xl p-4">
-          {cameraError ? <Notice tone="error">{cameraError}</Notice> : (
-            <video ref={videoRef} playsInline muted autoPlay onLoadedMetadata={() => setCameraReady(true)} className="aspect-[4/3] w-full -scale-x-100 rounded-xl bg-stone-900 object-cover" />
-          )}
-          <div className="flex gap-2">
-            <Button className="flex-1" disabled={busy} onClick={() => { stopCamera(); setStep("ready"); }}>กลับ</Button>
-            {cameraError
-              ? <Button variant="primary" className="flex-[2]" onClick={openCamera}>ลองเปิดกล้องอีกครั้ง</Button>
-              : <Button variant="primary" size="lg" className="flex-[2]" disabled={busy || !cameraReady} onClick={capture}>{busy ? <Spinner /> : `ถ่ายและบันทึก${kind === "in" ? "เข้างาน" : "ออกงาน"}`}</Button>}
-          </div>
-        </div>
-      )}
-
-      {step === "done" && info && (
-        <div className="glass space-y-2 rounded-2xl p-6 text-center">
-          <div className="text-4xl">✅</div>
-          <div className="text-lg font-semibold">{doneKind === "in" ? "บันทึกเข้างานแล้ว" : "บันทึกออกงานแล้ว"}</div>
-          <div className="text-stone-600">{info.name} · {formatTime(new Date().toISOString())}</div>
-          <Button className="mt-2 w-full" onClick={reset}>เสร็จสิ้น</Button>
-        </div>
+          {sessionsOf(view)}
+        </>
       )}
     </div>
   );

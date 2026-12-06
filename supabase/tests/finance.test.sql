@@ -106,3 +106,20 @@ begin
   perform t.n('เลือกสาขา: ไม่มียอดบัญชี', (a->'bank' = 'null'::jsonb)::int, 1);
   perform t.logout();
 end $$;
+
+-- F6. เจ้าของกลับรายการเมื่อหลายสาขาเปิดกะพร้อมกัน ต้องไม่ถูกถามหากะ และลงกะของสาขาเดียวกับรายการเดิม
+do $$
+declare shA uuid; shB uuid; m uuid; r uuid; v_branch uuid;
+begin
+  update public.settings set require_clock_in = false;
+  perform t.login('cashier'); shA := public.open_shift(t.id('regA'), 50000); perform t.logout();
+  perform t.login('cashB');   shB := public.open_shift(t.id('regB'), 30000);
+  m := public.record_cash_movement(gen_random_uuid(), 'out', 'cash', 4000, 'ค่าส่งของ', null, null);
+  perform t.logout();
+  perform t.login('owner');
+  r := public.reverse_cash_movement(gen_random_uuid(), m, 'กดผิด');
+  perform t.n('กลับรายการลงกะสาขาเดิม', (select count(*) from public.cash_movements where id = r and shift_id = shB), 1);
+  perform t.logout();
+  perform t.login('cashier'); perform public.close_shift(shA, (public.compute_shift_summary(shA)->>'expected_cash_satang')::integer); perform t.logout();
+  perform t.login('cashB');   perform public.close_shift(shB, (public.compute_shift_summary(shB)->>'expected_cash_satang')::integer); perform t.logout();
+end $$;

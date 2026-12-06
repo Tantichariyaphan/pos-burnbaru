@@ -7,6 +7,7 @@ import { QrCode } from "@/components/qr-code";
 import { Button, Modal, NumPad, Notice, cn, inputCls, newKey } from "@/components/ui";
 import { bahtToSatang, calcChange, formatBaht, quickCashAmounts } from "@/lib/money";
 import { cartTotals, lineTotal, toCheckoutItems, type CartDiscount, type CartLine, type CartTotals } from "@/lib/cart";
+import { buildPromptPayPayload } from "@/lib/promptpay";
 import { formatOrderNo } from "@/lib/order-status";
 import { formatQueueNo, queueUrl } from "@/lib/production";
 import { satangToInput } from "@/lib/queries";
@@ -18,8 +19,9 @@ import { MemberResult } from "./member-result";
 type Method = "cash" | "transfer";
 
 export function CheckoutDialog({
-  open, onClose, shiftId, cart, totals: baseTotals, discount, orders, customers, membershipEnabled, onPaid, role,
+  open, onClose, shiftId, cart, totals: baseTotals, discount, orders, customers, membershipEnabled, onPaid, role, promptpayId,
 }: {
+  promptpayId: string | null;
   role: Role;
   open: boolean; onClose: () => void; shiftId: string; cart: CartLine[]; totals: CartTotals;
   discount: CartDiscount | null; orders: Order[]; customers: Customer[] | null; membershipEnabled: boolean; onPaid: () => void;
@@ -256,6 +258,15 @@ export function CheckoutDialog({
                 <span className="text-sm text-stone-600">ยอดที่ต้องได้รับ</span>
                 <span className="tnum text-3xl font-semibold">{formatBaht(total)}</span>
               </div>
+              {promptpayId && buildPromptPayPayload(promptpayId, total) ? (
+                <div className="flex flex-col items-center gap-1 rounded-2xl border border-stone-300 bg-white p-3">
+                  <QrCode value={buildPromptPayPayload(promptpayId, total)!} size={240} label={`QR พร้อมเพย์ ${formatBaht(total)}`} />
+                  <div className="tnum text-xl font-bold">{formatBaht(total)}</div>
+                  <div className="text-xs text-stone-500">ลูกค้าสแกนด้วยแอปธนาคาร — ยอดถูกใส่ไว้ใน QR แล้ว</div>
+                </div>
+              ) : (
+                <Notice tone="warn">ยังไม่ได้ตั้งเลขพร้อมเพย์ (เจ้าของตั้งได้ที่หน้า ตั้งค่า) — ให้ลูกค้าโอนเข้าบัญชีร้านเอง</Notice>
+              )}
               <label className="block text-sm">
                 <span className="mb-1 block font-medium text-stone-700">เลขอ้างอิง / 4 ตัวท้ายบัญชี (ถ้ามี)</span>
                 <input className={inputCls} value={reference} maxLength={100} onChange={(e) => setReference(e.target.value)} placeholder="เช่น เลขที่รายการจากสลิป" />
