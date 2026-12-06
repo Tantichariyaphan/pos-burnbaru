@@ -1,6 +1,7 @@
 /**
  * สร้างข้อความ QR พร้อมเพย์ (EMVCo / Thai QR Payment) แบบระบุจำนวนเงิน — คำนวณในเครื่อง ไม่เรียกบริการภายนอก
  * รองรับเบอร์มือถือ 10 หลัก, เลขบัตรประชาชน/ภาษี 13 หลัก, e-Wallet 15 หลัก
+ * ใช้ชนิด 11 (Static ระบุจำนวนเงิน) เหมือน QR จริงของธนาคารที่ใช้ทดสอบ
  * หมายเหตุ: QR นี้ช่วยให้ลูกค้าโอนถูกบัญชี/ถูกยอดเท่านั้น ไม่ได้ยืนยันว่าชำระแล้ว (แคชเชียร์ต้องตรวจเงินเข้าเอง)
  */
 export type PromptPayKind = "phone" | "national_id" | "ewallet";
@@ -35,7 +36,7 @@ export function buildPromptPayPayload(id: string, amountSatang: number): string 
   const target = kind === "phone" ? tlv("01", "0066" + id.slice(1)) : kind === "national_id" ? tlv("02", id) : tlv("03", id);
   const amount = `${Math.floor(amountSatang / 100)}.${String(amountSatang % 100).padStart(2, "0")}`;
   const body =
-    tlv("00", "01") + tlv("01", "12") + tlv("29", tlv("00", "A000000677010111") + target) +
-    tlv("53", "764") + tlv("54", amount) + tlv("58", "TH");
+    tlv("00", "01") + tlv("01", "11") + tlv("29", tlv("00", "A000000677010111") + target) +
+    tlv("53", "764") + tlv("58", "TH") + tlv("54", amount);   // ลำดับ tag ตรงกับ QR จริงของธนาคาร
   return body + "6304" + crc16(body + "6304");
 }
