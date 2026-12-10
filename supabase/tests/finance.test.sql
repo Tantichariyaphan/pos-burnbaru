@@ -140,3 +140,23 @@ begin
     (s#>>'{sales,gross_satang}')::bigint - (s#>>'{sales,discounts_satang}')::bigint - (s#>>'{sales,cash_refunds_satang}')::bigint - (s#>>'{sales,transfer_refunds_satang}')::bigint);
   perform t.logout();
 end $$;
+
+-- F8. sales_daily: ผลรวมต้องเท่ากับ sales_report และสิทธิ์ถูกต้อง
+select t.fails('แคชเชียร์ดูยอดขายรายวันไม่ได้', 'cashB', $q$select public.sales_daily(public.bkk_today() - 3, public.bkk_today(), null)$q$, 'FORBIDDEN');
+select t.fails('ช่วงวันที่ย้อนกลับ', 'owner', $q$select public.sales_daily(public.bkk_today(), public.bkk_today() - 1, null)$q$, 'INVALID_RANGE');
+do $$
+declare d jsonb; r jsonb;
+begin
+  perform t.login('owner');
+  d := public.sales_daily(public.bkk_today() - 30, public.bkk_today(), null);
+  r := public.sales_report(public.bkk_today() - 30, public.bkk_today(), null);
+  perform t.n('มีครบ 31 วัน', jsonb_array_length(d), 31);
+  perform t.n('ยอดสุทธิรายวันรวม = sales_report', (select sum((x->>'net_satang')::bigint) from jsonb_array_elements(d) x), (r#>>'{summary,net_satang}')::bigint);
+  perform t.n('ออเดอร์รายวันรวม = sales_report', (select sum((x->>'orders')::bigint) from jsonb_array_elements(d) x), (r#>>'{summary,order_count}')::bigint);
+  perform t.logout();
+  perform t.login('mgrB');
+  d := public.sales_daily(public.bkk_today() - 30, public.bkk_today(), null);
+  r := public.sales_report(public.bkk_today() - 30, public.bkk_today(), null);
+  perform t.n('ผู้จัดการสาขา: ยอดรวม = sales_report ของสาขาตัวเอง', (select sum((x->>'net_satang')::bigint) from jsonb_array_elements(d) x), (r#>>'{summary,net_satang}')::bigint);
+  perform t.logout();
+end $$;

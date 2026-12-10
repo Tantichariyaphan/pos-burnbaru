@@ -6,6 +6,7 @@ import { friendlyError } from "@/lib/errors";
 import { formatOrderNo, METHOD_LABEL } from "@/lib/order-status";
 import { DateFilter, PageBody, PageHeader } from "@/components/date-filter";
 import { Notice } from "@/components/ui";
+import { SalesChart, type DailySales } from "@/components/sales-chart";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +62,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const branches = (br as { id: string; name: string }[] | null) ?? undefined;
   const branch = branches?.some((x) => x.id === sp.branch) ? sp.branch : undefined;
   const { data, error } = await supabase.rpc("sales_report", { p_from: from, p_to: to, p_branch: branch ?? null });
+  const { data: dailyData } = await supabase.rpc("sales_daily", { p_from: from, p_to: to, p_branch: branch ?? null });
   const r = data as Report | null;
+  const daily = (dailyData as DailySales[] | null) ?? [];
   const b = formatBaht;
 
   return (
@@ -86,6 +89,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <Card label="เงินเข้า / ออก (เงินสด)" value={`${b(r.movements.cash_in_satang)} / ${b(r.movements.cash_out_satang)}`} hint="ไม่นับเป็นยอดขาย" />
             <Card label="เงินเข้า / ออก (โอน)" value={`${b(r.movements.transfer_in_satang)} / ${b(r.movements.transfer_out_satang)}`} hint="ไม่นับเป็นยอดขาย" />
           </div>
+
+          {daily.length > 1 && <SalesChart days={daily} />}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Table title="ยอดขายตามช่องทางชำระ" head={["ช่องทาง", "ออเดอร์", "ยอด"]}
