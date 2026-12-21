@@ -2,6 +2,8 @@ import { z } from "zod";
 import { dbFailure, failure, lineUserFromRequest, ok, svc } from "@/lib/liff-api";
 import { hashClaimToken, isClaimToken } from "@/lib/claim-token";
 import { makeMemberQr } from "@/lib/member-qr";
+import { lineConfig } from "@/lib/line/config";
+import { checkFriendship } from "@/lib/line/friendship";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +28,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   const { action } = await params;
   const user = await lineUserFromRequest(req);
   if (!user) return failure("NOT_AUTHENTICATED");
+  // ต้องเพิ่มเพื่อน LINE OA ก่อนจึงใช้งานสมาชิกได้ (LINE ตอบผิดปกติ = ปล่อยผ่าน ไม่ให้ลูกค้าเข้าไม่ได้เพราะ LINE ล่ม)
+  const cfg = lineConfig();
+  if (cfg && (await checkFriendship(user.userId, cfg.channelAccessToken)) === "not_friend") return failure("NOT_FRIEND");
   let body: unknown = {};
   try { body = await req.json(); } catch { body = {}; }
   const db = svc();
