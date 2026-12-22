@@ -10,6 +10,7 @@ interface MCard {
 }
 interface Tier { rolling_spend_satang: number; months: number; current: { name: string } | null; next: { name: string; min_satang: number; remaining_satang: number } | null }
 interface Me {
+  friend?: boolean | null;
   linked: boolean; membership_enabled: boolean; member?: MCard; tier?: Tier; coupons_available?: number;
   settings?: { points_enabled: boolean; stamps_enabled: boolean; stamps_per_reward: number };
 }
@@ -46,7 +47,7 @@ function claimTokenFromUrl(): string | null {
 }
 
 export function LiffApp({ liffId, addFriendUrl }: { liffId: string; addFriendUrl: string | null }) {
-  const [phase, setPhase] = useState<"boot" | "welcome" | "ready" | "error" | "needfriend">("boot");
+  const [phase, setPhase] = useState<"boot" | "ready" | "error">("boot");
   const [error, setError] = useState("");
   const [me, setMe] = useState<Me | null>(null);
   const [tab, setTab] = useState<Tab>("home");
@@ -62,7 +63,6 @@ export function LiffApp({ liffId, addFriendUrl }: { liffId: string; addFriendUrl
       const res = await fetch(`/api/liff/${action}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(body), cache: "no-store" });
       const j = (await res.json()) as Api<T>;
       if (res.status === 401) l.login();                      // ID token หมดอายุ → เข้าสู่ระบบใหม่
-      if (j.code === "NOT_FRIEND") setPhase("needfriend");    // เลิกเป็นเพื่อนกลางคัน/ยังไม่ได้เพิ่ม → หน้าชวนเพิ่มเพื่อน
       return j;
     } catch { return { success: false, code: "NETWORK", message: "เชื่อมต่อไม่ได้ กรุณาลองใหม่" }; }
   }, []);
@@ -70,7 +70,6 @@ export function LiffApp({ liffId, addFriendUrl }: { liffId: string; addFriendUrl
   const refresh = useCallback(async () => {
     const r = await api<Me>("me");
     if (r.success && r.data) { setMe(r.data); return true; }
-    if (r.code === "NOT_FRIEND") { setPhase("needfriend"); return false; }
     if (r.code !== "NOT_AUTHENTICATED") { setError(r.message ?? "โหลดข้อมูลไม่ได้"); setPhase("error"); }
     return false;
   }, [api]);
@@ -85,8 +84,7 @@ export function LiffApp({ liffId, addFriendUrl }: { liffId: string; addFriendUrl
         const l = await loadSdk();
         await l.init({ liffId });
         sdk.current = l;
-        // ยังไม่ได้เข้าสู่ระบบ: ให้เพิ่มเพื่อนก่อน แล้วค่อยกดเข้าสู่ระบบ (ไม่เด้งไปหน้าล็อกอิน LINE ทันที)
-        if (!l.isLoggedIn()) { if (alive) setPhase("welcome"); return; }
+        if (!l.isLoggedIn()) { l.login(); return; }
         if (!alive) return;
         setClaim(claimTokenFromUrl());
         const okMe = await refresh();
@@ -97,37 +95,6 @@ export function LiffApp({ liffId, addFriendUrl }: { liffId: string; addFriendUrl
   }, [liffId, refresh]);
 
   if (phase === "boot") return <Shell><p className="py-24 text-center text-bb-caramel">กำลังโหลด…</p></Shell>;
-  if (phase === "welcome") {
-    return (
-      <Shell>
-        <div className="m-4 space-y-4 rounded-2xl bg-white p-6 text-center">
-          <h1 className="text-lg font-semibold text-bb-burgundy">ยินดีต้อนรับสู่ BURN BARU CLUB</h1>
-          <ol className="space-y-3 text-left text-sm text-bb-espresso/80">
-            <li className="flex gap-3"><b className="text-bb-burgundy">1</b><span>เพิ่มเพื่อน LINE ของร้าน (ถ้ายังไม่ได้เพิ่ม)</span></li>
-            <li className="flex gap-3"><b className="text-bb-burgundy">2</b><span>กดเข้าสู่ระบบ เพื่อดูบัตรสมาชิก แต้ม และคูปอง</span></li>
-          </ol>
-          {addFriendUrl
-            ? <a href={addFriendUrl} className="block min-h-12 rounded-xl bg-[#06C755] px-4 py-3 text-base font-semibold text-white">1. เพิ่มเพื่อน</a>
-            : <p className="rounded-xl bg-bb-gold/20 px-3 py-2 text-sm">ค้นหา LINE ของร้าน BURN BARU แล้วกดเพิ่มเพื่อน</p>}
-          <button className="min-h-12 w-full rounded-xl bg-bb-burgundy px-4 text-base font-semibold text-white" onClick={() => sdk.current?.login()}>2. เข้าสู่ระบบ</button>
-        </div>
-      </Shell>
-    );
-  }
-  if (phase === "needfriend") {
-    return (
-      <Shell>
-        <div className="m-4 space-y-4 rounded-2xl bg-white p-6 text-center">
-          <div className="text-3xl">💬</div>
-          <h1 className="text-lg font-semibold text-bb-burgundy">เพิ่มเพื่อนกับเราก่อนนะคะ</h1>
-          <p className="text-sm text-bb-espresso/80">เพิ่มเพื่อน LINE ของร้าน เพื่อดูบัตรสมาชิก แต้ม และคูปองของคุณ</p>
-          {addFriendUrl ? <a href={addFriendUrl} className="block min-h-12 rounded-xl bg-[#06C755] px-4 py-3 text-base font-semibold text-white">เพิ่มเพื่อน</a> : <p className="rounded-xl bg-bb-gold/20 px-3 py-2 text-sm">ค้นหา LINE ของร้าน BURN BARU แล้วกดเพิ่มเพื่อน</p>}
-          <button className="min-h-12 w-full rounded-xl border border-bb-burgundy/30 px-4 text-base font-medium text-bb-burgundy"
-            onClick={async () => { const okMe = await refresh(); if (okMe) setPhase("ready"); }}>เพิ่มเพื่อนแล้ว — กดตรวจสอบอีกครั้ง</button>
-        </div>
-      </Shell>
-    );
-  }
   if (phase === "error") return <Shell><div className="m-4 rounded-2xl bg-white p-4 text-bb-burgundy">{error}</div></Shell>;
   if (!me) return <Shell><p className="py-24 text-center">กำลังโหลด…</p></Shell>;
   if (!me.membership_enabled) return <Shell><div className="m-4 rounded-2xl bg-white p-6 text-center">ระบบสมาชิกยังไม่เปิดให้บริการ เร็ว ๆ นี้ค่ะ</div></Shell>;
@@ -145,6 +112,7 @@ export function LiffApp({ liffId, addFriendUrl }: { liffId: string; addFriendUrl
     <Shell>
       {notice && <button className="mx-4 mt-3 block w-[calc(100%-2rem)] rounded-xl bg-bb-gold/30 px-3 py-2 text-left text-sm" onClick={() => setNotice(null)}>{notice} ✕</button>}
       <main className="px-4 pb-28 pt-3">
+        {me.friend === false && <AddFriendCard url={addFriendUrl} onCheck={reload} />}
         {tab === "home" && <Home me={me} api={api} />}
         {tab === "coupons" && <Coupons api={api} onChanged={reload} />}
         {tab === "history" && <History api={api} settings={me.settings} />}
@@ -159,6 +127,18 @@ export function LiffApp({ liffId, addFriendUrl }: { liffId: string; addFriendUrl
         ))}
       </nav>
     </Shell>
+  );
+}
+
+/** ชวนเพิ่มเพื่อน LINE OA หลังสมัคร/เก็บแต้มแล้ว (รับแจ้งเตือนแต้ม คูปอง) — หายไปเองเมื่อเป็นเพื่อนแล้ว */
+function AddFriendCard({ url, onCheck }: { url: string | null; onCheck: () => void }) {
+  return (
+    <Card className="border-l-4 border-[#06C755]">
+      <b className="block text-bb-burgundy">เพิ่มเพื่อน LINE ของร้าน</b>
+      <p className="mt-1 text-sm text-bb-espresso/80">เพื่อรับแจ้งเตือนแต้ม แสตมป์ และคูปองของคุณ</p>
+      {url ? <a href={url} className="mt-3 block min-h-12 rounded-xl bg-[#06C755] px-4 py-3 text-center text-base font-semibold text-white">เพิ่มเพื่อน</a> : <p className="mt-2 rounded-xl bg-bb-gold/20 px-3 py-2 text-sm">ค้นหา LINE ของร้าน BURN BARU แล้วกดเพิ่มเพื่อน</p>}
+      <button onClick={onCheck} className="mt-2 min-h-11 w-full rounded-xl border border-bb-burgundy/30 px-4 text-sm font-medium text-bb-burgundy">เพิ่มเพื่อนแล้ว — กดตรวจสอบ</button>
+    </Card>
   );
 }
 

@@ -45,6 +45,8 @@ echo "• concurrency: ส่ง checkout ด้วย idempotency key เดี
 bash tests/concurrency.sh "$URL"
 echo "• run tests/membership.test.sql"
 "${PSQL[@]}" -f tests/membership.test.sql
+echo "• run tests/stamp_adjust.test.sql"
+"${PSQL[@]}" -f tests/stamp_adjust.test.sql
 echo "• concurrency: สมาชิก (คูปอง/แลกแต้ม/Claim token)"
 bash tests/membership_concurrency.sh "$URL"
 echo "• concurrency: คิว/สถานี/รอบอบ หลายเครื่องพร้อมกัน"

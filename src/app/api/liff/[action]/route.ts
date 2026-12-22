@@ -29,9 +29,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   const { action } = await params;
   const user = await lineUserFromRequest(req);
   if (!user) return failure("NOT_AUTHENTICATED");
-  // ต้องเพิ่มเพื่อน LINE OA ก่อนจึงใช้งานสมาชิกได้ (LINE ตอบผิดปกติ = ปล่อยผ่าน ไม่ให้ลูกค้าเข้าไม่ได้เพราะ LINE ล่ม)
-  const cfg = lineConfig();
-  if (cfg && (await checkFriendship(user.userId, cfg.channelAccessToken)) === "not_friend") return failure("NOT_FRIEND");
   let body: unknown = {};
   try { body = await req.json(); } catch { body = {}; }
   const db = svc();
@@ -39,7 +36,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   switch (action) {
     case "me": {
       const { data, error } = await db.rpc("liff_get_member", { p_line_user_id: user.userId });
-      return error ? dbFailure(error.message) : ok(data);
+      if (error) return dbFailure(error.message);
+      // สมัคร/เก็บแต้มได้ก่อน; เพิ่มเพื่อนทีหลัง — บอกหน้าจอว่าเป็นเพื่อนแล้วหรือยัง (LINE ตอบผิดปกติ = null ไม่โชว์คำเชิญ)
+      const cfg = lineConfig();
+      const fs = cfg ? await checkFriendship(user.userId, cfg.channelAccessToken) : "unknown";
+      return ok({ ...(data as object), friend: fs === "friend" ? true : fs === "not_friend" ? false : null });
     }
     case "section": {
       const p = sectionSchema.safeParse(body);
