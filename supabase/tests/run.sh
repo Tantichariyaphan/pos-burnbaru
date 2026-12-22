@@ -51,4 +51,6 @@ echo "• concurrency: สมาชิก (คูปอง/แลกแต้ม
 bash tests/membership_concurrency.sh "$URL"
 echo "• concurrency: คิว/สถานี/รอบอบ หลายเครื่องพร้อมกัน"
 bash tests/queue_concurrency.sh "$URL"
+echo "• run tests/refund_owner.test.sql"
+"${PSQL[@]}" -f tests/refund_owner.test.sql
 echo "✅ DB tests passed"
