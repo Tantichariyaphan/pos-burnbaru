@@ -302,6 +302,7 @@ function Coupons({ api, onChanged }: { api: CallApi; onChanged: () => Promise<vo
   const [coupons, e1, reloadC] = useSection<CouponRow[]>(api, "coupons");
   const [rewards, e2, reloadR] = useSection<RewardRow[]>(api, "rewards");
   const [busy, setBusy] = useState<string | null>(null); const [msg, setMsg] = useState<string | null>(null);
+  const [passing, setPassing] = useState<CouponRow | null>(null);
   const claim = async (r: RewardRow) => {
     if (!window.confirm(`แลก “${r.title}” ด้วย ${r.point_cost} แต้ม?`)) return;
     setBusy(r.id); setMsg(null);
@@ -312,6 +313,7 @@ function Coupons({ api, onChanged }: { api: CallApi; onChanged: () => Promise<vo
   };
   return (
     <>
+      {passing && <CouponPass api={api} coupon={passing} onClose={() => { setPassing(null); reloadC(); }} />}
       <h2 className="mb-2 font-bold text-bb-burgundy">คูปองของฉัน</h2>
       {(e1 || e2) && <Card>{e1 ?? e2}</Card>}
       {coupons?.length === 0 && <Card><span className="text-sm text-bb-espresso/70">ยังไม่มีคูปอง</span></Card>}
@@ -319,7 +321,8 @@ function Coupons({ api, onChanged }: { api: CallApi; onChanged: () => Promise<vo
         <Card key={c.code} className={c.status === "unused" ? "" : "opacity-60"}>
           <div className="flex justify-between gap-2"><b>{c.title}</b><span className="text-xs">{c.status === "unused" ? "ใช้ได้" : c.status === "used" ? "ใช้แล้ว" : c.status === "expired" ? "หมดอายุ" : "ยกเลิก"}</span></div>
           {c.description && <div className="text-sm text-bb-espresso/70">{c.description}</div>}
-          <div className="mt-1 text-xs text-bb-espresso/60">{c.status === "used" ? `ใช้เมื่อ ${dt(c.used_at)}` : `ใช้ได้ถึง ${dt(c.expires_at)}`} · แสดงให้พนักงานดูตอนชำระ</div>
+          <div className="mt-1 text-xs text-bb-espresso/60">{c.status === "used" ? `ใช้เมื่อ ${dt(c.used_at)}` : `ใช้ได้ถึง ${dt(c.expires_at)}`}</div>
+          {c.status === "unused" && <button onClick={() => setPassing(c)} className="mt-2 min-h-11 w-full rounded-xl bg-bb-burgundy px-4 text-sm font-semibold text-bb-butter">ใช้คูปอง</button>}
         </Card>
       ))}
       {rewards && rewards.length > 0 && <h2 className="mb-2 mt-4 font-bold text-bb-burgundy">แลกรางวัลด้วยแต้ม</h2>}
@@ -333,6 +336,59 @@ function Coupons({ api, onChanged }: { api: CallApi; onChanged: () => Promise<vo
         </Card>
       ))}
     </>
+  );
+}
+
+/* ---------- แสดงรหัสใช้คูปอง (เปลี่ยนทุก ~90 วินาที ให้พนักงานสแกน/พิมพ์) ---------- */
+function CouponPass({ api, coupon, onClose }: { api: CallApi; coupon: CouponRow; onClose: () => void }) {
+  const [pass, setPass] = useState<{ code: string; expires_at: string } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [left, setLeft] = useState(0);
+  const [used, setUsed] = useState(false);
+  const fetchPass = useCallback(async () => {
+    const r = await api<{ code: string; expires_at: string }>("coupon-present", { code: coupon.code });
+    if (r.success && r.data) { setPass(r.data); setErr(null); } else setErr(r.message ?? "ขอรหัสไม่สำเร็จ");
+  }, [api, coupon.code]);
+  useEffect(() => { void fetchPass(); }, [fetchPass]);
+  // นับถอยหลัง + ขอรหัสใหม่อัตโนมัติเมื่อหมดอายุ
+  useEffect(() => {
+    if (!pass || used) return;
+    const tick = () => {
+      const s = Math.max(0, Math.round((new Date(pass.expires_at).getTime() - Date.now()) / 1000));
+      setLeft(s);
+      if (s === 0) void fetchPass();
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [pass, used, fetchPass]);
+  // พนักงานตัดคูปองแล้ว → ปิดหน้านี้
+  useEffect(() => {
+    if (used) return;
+    const t = setInterval(async () => {
+      const r = await api<CouponRow[]>("section", { section: "coupons", limit: 50 });
+      if (r.success && r.data?.find((x) => x.code === coupon.code)?.status === "used") setUsed(true);
+    }, 4000);
+    return () => clearInterval(t);
+  }, [api, coupon.code, used]);
+  return (
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/50 sm:items-center" role="dialog" aria-modal="true">
+      <div className="w-full max-w-sm space-y-3 rounded-t-3xl bg-white p-5 text-center sm:rounded-3xl">
+        <b className="block text-bb-burgundy">{coupon.title}</b>
+        {used ? (
+          <div className="space-y-2 py-6"><div className="text-4xl">✅</div><div className="font-semibold">ใช้คูปองเรียบร้อยแล้ว</div></div>
+        ) : err ? <div className="rounded-xl bg-bb-gold/30 px-3 py-2 text-sm">{err}</div> : !pass ? <p className="py-10 text-bb-caramel">กำลังขอรหัส…</p> : (
+          <>
+            <p className="text-sm text-bb-espresso/70">ให้พนักงานสแกน QR หรือกรอกรหัสนี้ที่เครื่อง POS</p>
+            <div className="flex justify-center"><QrCode value={`BBC1.${pass.code}`} size={200} label="QR ใช้คูปอง" /></div>
+            <div className="tnum text-4xl font-bold tracking-[0.25em] text-bb-burgundy" aria-label="รหัสคูปอง">{pass.code}</div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-bb-burgundy/10"><div className="h-full bg-bb-burgundy transition-all" style={{ width: `${Math.min(100, (left / 90) * 100)}%` }} /></div>
+            <p className="text-xs text-bb-espresso/60">รหัสเปลี่ยนใหม่ทุก 90 วินาที (เหลือ {left} วินาที) — แคปหน้าจอไว้ใช้ภายหลังไม่ได้</p>
+          </>
+        )}
+        <button onClick={onClose} className="min-h-12 w-full rounded-xl border border-bb-burgundy/30 px-4 text-base font-medium text-bb-burgundy">{used ? "ปิด" : "ยกเลิก"}</button>
+      </div>
+    </div>
   );
 }
 

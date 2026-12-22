@@ -33,6 +33,17 @@ export async function memberByQr(raw: string): Promise<ActionResult<Json>> {
   return { ok: true, data: data as Json };
 }
 
+/** รหัสคูปอง 6 หลักจากลูกค้า (พิมพ์เอง หรือสแกน QR ที่ขึ้นต้น BBC1.) → สมาชิก + คูปอง (ไม่ตัดคูปอง; ตัดตอนชำระเงินเหมือนเดิม) */
+export async function couponByCode(raw: string): Promise<ActionResult<Json>> {
+  const a = await authorize("pos");
+  if ("error" in a) return failText(a.error);
+  const m = /^(?:BBC1\.)?(\d{6})$/.exec(String(raw ?? "").trim());
+  if (!m) return failText("รหัสคูปองต้องเป็นตัวเลข 6 หลัก");
+  const { data, error } = await (await db()).rpc("pos_coupon_by_code", { p_code: m[1] });
+  if (error) return fail(error.message);
+  return { ok: true, data: data as Json };
+}
+
 const summarySchema = z.object({
   customerId: uuid,
   items: z.array(z.object({ product_id: uuid, quantity: z.number().int().min(1).max(99), addon_ids: z.array(uuid).max(20) })).max(100),

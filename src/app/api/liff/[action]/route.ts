@@ -20,6 +20,7 @@ const claimSchema = z.object({
   token: z.string(), name: name.optional(), phone: phone.optional(), birthday,
   privacy: z.boolean().optional(), marketing: z.boolean().optional(),
 });
+const couponPresentSchema = z.object({ code: z.string().trim().regex(/^[A-Za-z0-9]{12}$/) });
 const rewardSchema = z.object({ templateId: z.string().uuid(), key: z.string().min(8).max(100) });
 const sectionSchema = z.object({ section: z.enum(SECTIONS), limit: z.number().int().min(1).max(100).default(30) });
 
@@ -78,6 +79,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
     case "unlink": {
       const { error } = await db.rpc("liff_unlink", { p_line_user_id: user.userId });
       return error ? dbFailure(error.message) : ok(null);
+    }
+    case "coupon-present": {
+      const p = couponPresentSchema.safeParse(body);
+      if (!p.success) return failure("VALIDATION_FAILED", 400, "ข้อมูลไม่ถูกต้อง");
+      const { data, error } = await db.rpc("liff_present_coupon", { p_line_user_id: user.userId, p_coupon_code: p.data.code });
+      return error ? dbFailure(error.message) : ok(data);
     }
     case "reward-claim": {
       const p = rewardSchema.safeParse(body);

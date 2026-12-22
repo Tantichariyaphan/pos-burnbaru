@@ -77,6 +77,8 @@ const MESSAGES: Record<string, string> = {
   COUPON_NOT_FOUND: "ไม่พบคูปอง",
   COUPON_NOT_OWNED: "คูปองนี้ไม่ใช่ของสมาชิกที่เลือก",
   COUPON_REQUIRES_MEMBER: "ใช้คูปองต้องเลือกสมาชิกก่อน",
+  COUPON_CODE_INVALID: "รหัสคูปองไม่ถูกต้องหรือหมดอายุ — ให้ลูกค้ากด “ใช้คูปอง” ใหม่เพื่อรับรหัสใหม่",
+  COUPON_NOT_USABLE: "คูปองนี้ใช้ไม่ได้แล้ว (ใช้ไปแล้วหรือหมดอายุ)",
   COUPON_ALREADY_USED: "คูปองนี้ถูกใช้ไปแล้ว",
   COUPON_EXPIRED: "คูปองหมดอายุแล้ว",
   COUPON_CANCELLED: "คูปองนี้ถูกยกเลิกแล้ว",

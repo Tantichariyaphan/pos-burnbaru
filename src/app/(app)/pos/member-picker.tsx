@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { findMember, memberByQr, memberSummary, registerMember } from "@/app/actions/members";
+import { couponByCode, findMember, memberByQr, memberSummary, registerMember } from "@/app/actions/members";
 import { ClaimQr } from "@/components/claim-qr";
 import { Button, Field, Notice, cn, inputCls } from "@/components/ui";
 import { formatBaht } from "@/lib/money";
@@ -28,6 +28,9 @@ export function MemberPicker({
   const [error, setError] = useState<string | null>(null);
   const [memberId, setMemberId] = useState<string | null>(summary?.member.customer_id ?? null);
   const seq = useRef(0);
+  const pendingCoupon = useRef<string | null>(null);   // คูปองจากรหัสที่ลูกค้าแสดง: เลือกให้อัตโนมัติเมื่อโหลดข้อมูลสมาชิกเสร็จ
+  const [code, setCode] = useState("");
+  const [codeMsg, setCodeMsg] = useState<string | null>(null);
 
   // อัปเดตตัวอย่างแต้ม/คูปองเมื่อสมาชิกหรือยอดเปลี่ยน
   useEffect(() => {
@@ -40,16 +43,39 @@ export function MemberPicker({
       setError(null);
       const s = r.data as unknown as MemberSummary;
       onSummary(s);
+      const want = pendingCoupon.current;
+      if (want) {
+        pendingCoupon.current = null;
+        const c = s.coupons.find((x) => x.id === want);
+        if (c && c.usable && c.discount !== null && !hasManualDiscount) { onCoupon(c.id); setCodeMsg(null); return; }
+        setCodeMsg(!c ? "ไม่พบคูปองนี้ของสมาชิก"
+          : hasManualDiscount ? "เลือกส่วนลดของร้านไว้แล้ว — ใช้ร่วมกับคูปองไม่ได้ (เอาส่วนลดของร้านออกก่อน)"
+          : c.discount === null ? "คูปองนี้ไม่ใช่ส่วนลด — ใช้ที่เคาน์เตอร์ (ดูที่หน้าสมาชิก)"
+          : c.min_spend_satang ? `ยอดซื้อยังไม่ถึงขั้นต่ำ ${formatBaht(c.min_spend_satang)}` : "คูปองนี้ใช้กับออเดอร์นี้ไม่ได้");
+      }
       if (couponId && !s.coupons.some((c) => c.id === couponId && c.usable)) onCoupon(null);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [memberId, netSatang, grossSatang, cart]);
+
+  const applyCode = async (raw: string) => {
+    setBusy(true); setCodeMsg(null); setError(null);
+    const r = await couponByCode(raw);
+    setBusy(false);
+    if (!r.ok) { setCode(""); setCodeMsg(r.error); return; }
+    const d = r.data as unknown as { customer_id: string; coupon_id: string };
+    setCode("");
+    pendingCoupon.current = d.coupon_id;
+    if (memberId === d.customer_id) { setMemberId(null); setTimeout(() => setMemberId(d.customer_id), 0); }   // รีเฟรชข้อมูลสมาชิกเดิม
+    else setMemberId(d.customer_id);
+  };
 
   const clear = () => { seq.current++; setMemberId(null); onSummary(null); onCoupon(null); setResults(null); setQ(""); setError(null); };
 
   const search = async () => {
     const text = q.trim();
     if (!text) return;
+    if (/^(BBC1\.)?\d{6}$/.test(text)) { setQ(""); await applyCode(text); return; }
     setBusy(true); setError(null);
     const r = text.startsWith("BBM1.") ? await memberByQr(text) : await findMember(text);
     setBusy(false);
@@ -59,6 +85,15 @@ export function MemberPicker({
     setResults(list);
   };
   const pick = (m: MemberCard) => { setMemberId(m.customer_id); setResults(null); setError(null); };
+
+  const codeBox = (
+      <div className="mb-3 mt-3 rounded-2xl border border-matcha-700/30 bg-matcha-50 p-3">
+        <span className="mb-1 block font-medium text-stone-700">รหัสคูปองจากลูกค้า (6 หลัก — ลูกค้ากด “ใช้คูปอง” ในบัตรสมาชิก)</span>
+        <input className={cn(inputCls, "tnum text-center text-2xl tracking-[0.3em]")} inputMode="numeric" maxLength={6} value={code} placeholder="000000" disabled={disabled || busy} aria-label="รหัสคูปอง"
+          onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setCode(v); if (v.length === 6) void applyCode(v); }} />
+        {codeMsg && <div className="mt-2"><Notice tone="error">{codeMsg}</Notice></div>}
+      </div>
+  );
 
   if (summary) {
     const m = summary.member;
@@ -72,6 +107,7 @@ export function MemberPicker({
           </div>
           <Button size="sm" onClick={clear} disabled={disabled}>เปลี่ยน</Button>
         </div>
+        {codeBox}
         {!m.has_line && <ClaimQr purpose="link" customerId={m.customer_id} label="QR ผูกบัญชี LINE (ให้ลูกค้าสแกน)" />}
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-stone-700">
           {summary.points_enabled && <span>แต้มสะสม <b className="tnum">{m.points}</b></span>}
@@ -106,6 +142,7 @@ export function MemberPicker({
               })}
             </ul>
             {couponId && <button type="button" className="mt-1 text-xs text-stone-600 underline" onClick={() => onCoupon(null)}>ไม่ใช้คูปอง</button>}
+            {codeMsg && <div className="mt-1"><Notice tone="warn">{codeMsg}</Notice></div>}
           </fieldset>
         )}
       </div>
@@ -118,6 +155,7 @@ export function MemberPicker({
 
   return (
     <div className="mt-4 text-sm">
+      {codeBox}
       <span className="mb-1 block font-medium text-stone-700">สมาชิก (ไม่บังคับ — ไม่เลือก = ลูกค้าทั่วไป)</span>
       <div className="flex gap-2">
         <input className={inputCls} value={q} placeholder="เบอร์โทร / 4 ตัวท้าย / BB-00001 / ชื่อ / วางรหัส QR" disabled={disabled}

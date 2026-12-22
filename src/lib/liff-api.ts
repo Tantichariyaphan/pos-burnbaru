@@ -10,7 +10,7 @@ export const ok = (data: unknown, message = "ok", status = 200) =>
   NextResponse.json({ success: true, data, message }, { status, headers: { "Cache-Control": "no-store" } });
 
 const STATUS: Record<string, number> = {
-  NOT_AUTHENTICATED: 401, NOT_FRIEND: 403, MEMBER_NOT_FOUND: 404, TEMPLATE_NOT_FOUND: 404, CLAIM_INVALID: 404,
+  NOT_AUTHENTICATED: 401, NOT_FRIEND: 403, MEMBER_NOT_FOUND: 404, TEMPLATE_NOT_FOUND: 404, CLAIM_INVALID: 404, COUPON_NOT_FOUND: 404, COUPON_NOT_USABLE: 409,
   PHONE_ALREADY_MEMBER: 409, LINE_ALREADY_LINKED: 409, CLAIM_USED: 409, CLAIM_EXPIRED: 409,
 };
 
